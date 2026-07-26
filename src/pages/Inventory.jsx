@@ -39,8 +39,10 @@ export default function Inventory() {
       setLoading(true);
       setError(null);
       try {
+        // 1. Removed the leading slash so it respects the api.js baseURL
+        // 2. Wrapped activeSearch in encodeURIComponent for safety
         const response = await api.get(
-          `/inventory/levels/?page=${currentPage}&search=${activeSearch}`,
+          `inventory/levels/?page=${currentPage}&search=${encodeURIComponent(activeSearch)}`,
           { signal: controller.signal },
         );
 
