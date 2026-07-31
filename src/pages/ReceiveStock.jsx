@@ -60,7 +60,7 @@ export default function ReceiveStock() {
           params.location = formData.location;
         }
 
-        const response = await api.get("inventory/stock/", { params });
+        const response = await api.get("inventory/levels/", { params });
         const results = response.data.results || response.data;
 
         if (results.length > 0) {
