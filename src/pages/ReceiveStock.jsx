@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../libs/api";
 
@@ -15,10 +15,15 @@ export default function ReceiveStock() {
     low_stock_threshold: 5,
   });
 
+  // --- NEW STATES FOR LIVE STOCK BALANCE ---
+  const [currentStock, setCurrentStock] = useState(null);
+  const [isFetchingStock, setIsFetchingStock] = useState(false);
+
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
 
+  // 1. Fetch Dropdown Data
   useEffect(() => {
     const fetchDropdownData = async () => {
       try {
@@ -39,6 +44,51 @@ export default function ReceiveStock() {
     fetchDropdownData();
   }, []);
 
+  // 2. Fetch Live Stock Balance when Variant & Location are selected
+  useEffect(() => {
+    const fetchStockBalance = async () => {
+      if (!formData.variant || !formData.location) {
+        setCurrentStock(null);
+        return;
+      }
+
+      setIsFetchingStock(true);
+      try {
+        const response = await api.get("inventory/stock/", {
+          params: {
+            variant: formData.variant,
+            location: formData.location,
+          },
+        });
+
+        const results = response.data.results || response.data;
+        if (results.length > 0) {
+          setCurrentStock(results[0].quantity_on_hand);
+        } else {
+          setCurrentStock(0);
+        }
+      } catch (err) {
+        console.error("Failed to fetch stock", err);
+        setCurrentStock("Error");
+      } finally {
+        setIsFetchingStock(false);
+      }
+    };
+
+    fetchStockBalance();
+  }, [formData.variant, formData.location]);
+
+  // 3. Alphabetically Sort Variants
+  const sortedVariants = useMemo(() => {
+    if (!Array.isArray(variants)) return [];
+
+    return [...variants].sort((a, b) => {
+      const nameA = a.product_name || a.product?.name || "";
+      const nameB = b.product_name || b.product?.name || "";
+      return nameA.localeCompare(nameB);
+    });
+  }, [variants]);
+
   const handleChange = (e) => {
     setFormData({
       ...formData,
@@ -58,7 +108,6 @@ export default function ReceiveStock() {
       setError(null);
 
       await api.post("inventory/levels/", formData);
-
       navigate("/inventory/levels");
     } catch (err) {
       setError(err.response?.data?.detail || "Failed to save stock.");
@@ -85,7 +134,7 @@ export default function ReceiveStock() {
       {error && <div style={styles.errorCard}>⚠️ {error}</div>}
 
       <form onSubmit={handleSubmit} style={styles.formCard}>
-        {/* SKU */}
+        {/* SKU & LOCATION */}
         <div style={styles.section}>
           <h3 style={styles.sectionTitle}>Product Information</h3>
 
@@ -100,12 +149,12 @@ export default function ReceiveStock() {
                 style={styles.input}
               >
                 <option value="">Select SKU</option>
-                {!Array.isArray(variants) || variants.length === 0 ? (
+                {sortedVariants.length === 0 ? (
                   <option value="" disabled>
                     No variants available.
                   </option>
                 ) : (
-                  variants.map((v) => (
+                  sortedVariants.map((v) => (
                     <option key={v.id} value={v.id}>
                       {v.product_name || v.product?.name || "Product"} — {v.sku}
                     </option>
@@ -150,12 +199,10 @@ export default function ReceiveStock() {
               </div>
               <div style={styles.previewSku}>{selectedVariant.sku}</div>
 
-              {/* Dynamic Attribute Display */}
               <div style={styles.attributeContainer}>
                 {selectedVariant.attribute_values &&
                 Array.isArray(selectedVariant.attribute_values) ? (
                   selectedVariant.attribute_values.map((attr, index) => {
-                    // Fallbacks in case the DRF serializer names the fields slightly differently
                     const attrName =
                       attr.attribute?.name ||
                       attr.attribute_name ||
@@ -182,6 +229,18 @@ export default function ReceiveStock() {
         <div style={styles.section}>
           <h3 style={styles.sectionTitle}>Stock Information</h3>
 
+          {/* 🟢 LIVE STOCK BANNER 🟢 */}
+          {formData.variant && formData.location && (
+            <div style={styles.stockBanner}>
+              <span style={styles.stockBannerText}>
+                ℹ️ Current Stock at selected location:
+              </span>
+              <strong style={styles.stockBannerValue}>
+                {isFetchingStock ? "Checking..." : `${currentStock} units`}
+              </strong>
+            </div>
+          )}
+
           <div style={styles.grid}>
             <div>
               <label style={styles.label}>Quantity Received</label>
@@ -193,6 +252,7 @@ export default function ReceiveStock() {
                 onChange={handleChange}
                 required
                 style={styles.input}
+                placeholder="e.g. 50"
               />
             </div>
 
@@ -338,6 +398,25 @@ const styles = {
     padding: "4px 10px",
     borderRadius: "999px",
     fontSize: "13px",
+  },
+  stockBanner: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    padding: "12px 16px",
+    background: "#eff6ff",
+    border: "1px solid #bfdbfe",
+    borderRadius: "8px",
+    marginBottom: "16px",
+  },
+  stockBannerText: {
+    color: "#1e40af",
+    fontSize: "14px",
+    fontWeight: "500",
+  },
+  stockBannerValue: {
+    color: "#1e3a8a",
+    fontSize: "16px",
   },
   actions: {
     display: "flex",
