@@ -15,15 +15,16 @@ export default function ReceiveStock() {
     low_stock_threshold: 5,
   });
 
-  // --- NEW STATES FOR LIVE STOCK BALANCE ---
+  // --- LIVE STOCK BALANCE STATES ---
   const [currentStock, setCurrentStock] = useState(null);
   const [isFetchingStock, setIsFetchingStock] = useState(false);
 
+  // --- FORM STATUS STATES ---
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
 
-  // 1. Fetch Dropdown Data
+  // 1. Fetch Dropdown Data on Mount
   useEffect(() => {
     const fetchDropdownData = async () => {
       try {
@@ -44,26 +45,31 @@ export default function ReceiveStock() {
     fetchDropdownData();
   }, []);
 
-  // 2. Fetch Live Stock Balance when Variant & Location are selected
+  // 2. Fetch Live Stock Balance when Variant (and optional Location) changes
   useEffect(() => {
     const fetchStockBalance = async () => {
-      if (!formData.variant || !formData.location) {
+      if (!formData.variant) {
         setCurrentStock(null);
         return;
       }
 
       setIsFetchingStock(true);
       try {
-        const response = await api.get("inventory/stock/", {
-          params: {
-            variant: formData.variant,
-            location: formData.location,
-          },
-        });
+        const params = { variant: formData.variant };
+        if (formData.location) {
+          params.location = formData.location;
+        }
 
+        const response = await api.get("inventory/stock/", { params });
         const results = response.data.results || response.data;
+
         if (results.length > 0) {
-          setCurrentStock(results[0].quantity_on_hand);
+          // Calculate total quantity across returned record(s)
+          const totalQty = results.reduce(
+            (sum, item) => sum + (item.quantity_on_hand || 0),
+            0,
+          );
+          setCurrentStock(totalQty);
         } else {
           setCurrentStock(0);
         }
@@ -78,7 +84,7 @@ export default function ReceiveStock() {
     fetchStockBalance();
   }, [formData.variant, formData.location]);
 
-  // 3. Alphabetically Sort Variants
+  // 3. Alphabetically Sort Product Variants
   const sortedVariants = useMemo(() => {
     if (!Array.isArray(variants)) return [];
 
@@ -98,7 +104,7 @@ export default function ReceiveStock() {
 
   const selectedVariant = Array.isArray(variants)
     ? variants.find((v) => String(v.id) === String(formData.variant))
-    : "";
+    : null;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -134,7 +140,7 @@ export default function ReceiveStock() {
       {error && <div style={styles.errorCard}>⚠️ {error}</div>}
 
       <form onSubmit={handleSubmit} style={styles.formCard}>
-        {/* SKU & LOCATION */}
+        {/* PRODUCT INFORMATION */}
         <div style={styles.section}>
           <h3 style={styles.sectionTitle}>Product Information</h3>
 
@@ -199,6 +205,7 @@ export default function ReceiveStock() {
               </div>
               <div style={styles.previewSku}>{selectedVariant.sku}</div>
 
+              {/* Dynamic Attribute Display */}
               <div style={styles.attributeContainer}>
                 {selectedVariant.attribute_values &&
                 Array.isArray(selectedVariant.attribute_values) ? (
@@ -225,15 +232,19 @@ export default function ReceiveStock() {
           )}
         </div>
 
-        {/* STOCK */}
+        {/* STOCK INFORMATION */}
         <div style={styles.section}>
           <h3 style={styles.sectionTitle}>Stock Information</h3>
 
           {/* 🟢 LIVE STOCK BANNER 🟢 */}
-          {formData.variant && formData.location && (
+          {formData.variant && (
             <div style={styles.stockBanner}>
               <span style={styles.stockBannerText}>
-                ℹ️ Current Stock at selected location:
+                ℹ️ Current Stock{" "}
+                {formData.location
+                  ? "at selected location"
+                  : "across all locations"}
+                :
               </span>
               <strong style={styles.stockBannerValue}>
                 {isFetchingStock ? "Checking..." : `${currentStock} units`}
