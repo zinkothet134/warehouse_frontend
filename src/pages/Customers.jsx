@@ -1,3 +1,4 @@
+import { T, useT } from "../i18n/LanguageContext";
 import React, { useEffect, useState } from "react";
 import api from "../libs/api";
 import {
@@ -28,6 +29,7 @@ const formatDate = (dateValue) => {
 };
 
 export default function Customers() {
+  const t = useT();
   const [customers, setCustomers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -101,11 +103,10 @@ export default function Customers() {
     <main style={styles.page}>
       <header style={styles.header}>
         <div>
-          <p style={styles.eyebrow}>Customer management</p>
-          <h1 style={styles.title}>Customers</h1>
+          <p style={styles.eyebrow}><T text={"Customer management"} /></p>
+          <h1 style={styles.title}><T text={"Customers"} /></h1>
           <p style={styles.subtitle}>
-            Review customer details, completed orders, and total purchase value.
-          </p>
+            <T text={"Review customer details, completed orders, and total purchase value."} /></p>
         </div>
       </header>
 
@@ -116,7 +117,7 @@ export default function Customers() {
           </div>
 
           <div>
-            <p style={styles.summaryLabel}>Customers</p>
+            <p style={styles.summaryLabel}><T text={"Customers"} /></p>
             <strong style={styles.summaryValue}>{totalCount}</strong>
           </div>
         </article>
@@ -127,7 +128,7 @@ export default function Customers() {
           </div>
 
           <div>
-            <p style={styles.summaryLabel}>Orders on this page</p>
+            <p style={styles.summaryLabel}><T text={"Orders on this page"} /></p>
             <strong style={styles.summaryValue}>{totalOrdersOnPage}</strong>
           </div>
         </article>
@@ -138,7 +139,7 @@ export default function Customers() {
           </div>
 
           <div>
-            <p style={styles.summaryLabel}>Spent on this page</p>
+            <p style={styles.summaryLabel}><T text={"Spent on this page"} /></p>
             <strong style={styles.summaryValue}>
               {formatMoney(totalSpentOnPage)}
             </strong>
@@ -152,7 +153,7 @@ export default function Customers() {
 
           <input
             type="text"
-            placeholder="Search name, email, or phone..."
+            placeholder={t("Search name, email, or phone...")}
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             onKeyDown={(event) => {
@@ -167,8 +168,7 @@ export default function Customers() {
               onClick={clearSearch}
               style={styles.clearButton}
             >
-              Clear
-            </button>
+              <T text={"Clear"} /></button>
           )}
 
           <button
@@ -176,35 +176,33 @@ export default function Customers() {
             onClick={handleSearch}
             style={styles.searchButton}
           >
-            Search
-          </button>
+            <T text={"Search"} /></button>
         </div>
       </section>
 
-      {loading && customers.length === 0 ? (
-        <div style={styles.emptyCard}>Loading customers...</div>
+      {t(loading && customers.length === 0 ? (
+        <div style={styles.emptyCard}><T text={"Loading customers..."} /></div>
       ) : error ? (
         <div style={styles.errorCard}>{error}</div>
       ) : customers.length === 0 ? (
         <div style={styles.emptyCard}>
           <Users size={48} color="#cbd5e1" />
 
-          <h3 style={styles.emptyTitle}>No customers found</h3>
+          <h3 style={styles.emptyTitle}><T text={"No customers found"} /></h3>
 
           <p style={styles.emptyText}>
-            Completed sales with customer details will appear here.
-          </p>
+            <T text={"Completed sales with customer details will appear here."} /></p>
         </div>
       ) : (
         <section style={styles.tableContainer}>
           <table style={styles.table}>
             <thead>
               <tr>
-                <th style={styles.th}>Customer</th>
-                <th style={styles.th}>Contact</th>
-                <th style={styles.th}>Completed Orders</th>
-                <th style={styles.th}>Total Spent</th>
-                <th style={styles.th}>Joined</th>
+                <th style={styles.th}><T text={"Customer"} /></th>
+                <th style={styles.th}><T text={"Contact"} /></th>
+                <th style={styles.th}><T text={"Completed Orders"} /></th>
+                <th style={styles.th}><T text={"Total Spent"} /></th>
+                <th style={styles.th}><T text={"Joined"} /></th>
               </tr>
             </thead>
 
@@ -247,7 +245,7 @@ export default function Customers() {
             </tbody>
           </table>
         </section>
-      )}
+      ))}
 
       {totalCount > 0 && (
         <nav style={styles.pagination}>
@@ -261,12 +259,10 @@ export default function Customers() {
               cursor: !hasPrev || loading ? "not-allowed" : "pointer",
             }}
           >
-            ← Previous
-          </button>
+            <T text={"← Previous"} /></button>
 
           <span style={styles.pageInfo}>
-            Page {currentPage} · {totalCount} customers
-          </span>
+            <T text={"Page"} />{currentPage} · {totalCount} <T text={"customers"} /></span>
 
           <button
             type="button"
@@ -278,8 +274,7 @@ export default function Customers() {
               cursor: !hasNext || loading ? "not-allowed" : "pointer",
             }}
           >
-            Next →
-          </button>
+            <T text={"Next →"} /></button>
         </nav>
       )}
     </main>

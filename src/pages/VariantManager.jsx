@@ -1,7 +1,9 @@
+import { T, useT } from "../i18n/LanguageContext";
 import React, { useState, useEffect } from "react";
 import api from "../libs/api";
 
 export default function VariantManager() {
+  const t = useT();
   const [attributes, setAttributes] = useState([]);
   const [newAttributeName, setNewAttributeName] = useState("");
   const [newValueInputs, setNewValueInputs] = useState({});
@@ -91,10 +93,9 @@ export default function VariantManager() {
     <div style={pageStyle}>
       <div style={headerStyle}>
         <div>
-          <h1 style={titleStyle}>Variant Attributes</h1>
+          <h1 style={titleStyle}><T text={"Variant Attributes"} /></h1>
           <p style={subtitleStyle}>
-            Manage product dimensions like Size, Color, and Material.
-          </p>
+            <T text={"Manage product dimensions like Size, Color, and Material."} /></p>
         </div>
       </div>
 
@@ -102,10 +103,9 @@ export default function VariantManager() {
         {/* LEFT COLUMN: Create New Attribute */}
         <section style={cardStyle}>
           <div style={cardHeaderStyle}>
-            <h2 style={sectionTitle}>Create New Attribute</h2>
+            <h2 style={sectionTitle}><T text={"Create New Attribute"} /></h2>
             <p style={helperTextStyle}>
-              Define a new category for your product variants.
-            </p>
+              <T text={"Define a new category for your product variants."} /></p>
           </div>
 
           <form
@@ -114,7 +114,7 @@ export default function VariantManager() {
           >
             <input
               style={inputStyle}
-              placeholder="e.g., Shoe Size, Color, Width..."
+              placeholder={t("e.g., Shoe Size, Color, Width...")}
               value={newAttributeName}
               onChange={(e) => setNewAttributeName(e.target.value)}
               disabled={isLoading}
@@ -124,7 +124,7 @@ export default function VariantManager() {
               style={primaryBtnStyle}
               disabled={isLoading || !newAttributeName.trim()}
             >
-              {isLoading ? "Creating..." : "Create Attribute"}
+              {t(isLoading ? "Creating..." : "Create Attribute")}
             </button>
           </form>
         </section>
@@ -136,12 +136,9 @@ export default function VariantManager() {
           {attributes.length === 0 ? (
             <div style={emptyStateCard}>
               <h3 style={{ margin: "0 0 8px 0", color: "#334155" }}>
-                No Attributes Yet
-              </h3>
+                <T text={"No Attributes Yet"} /></h3>
               <p style={{ margin: 0, color: "#64748b", fontSize: "14px" }}>
-                Use the panel on the left to create your first product
-                attribute.
-              </p>
+                <T text={"Use the panel on the left to create your first product\n                attribute."} /></p>
             </div>
           ) : (
             attributes.map((attr) => (
@@ -149,8 +146,7 @@ export default function VariantManager() {
                 <div style={attrHeaderStyle}>
                   <h3 style={attributeName}>{attr.name}</h3>
                   <span style={countBadge}>
-                    {attr.values ? attr.values.length : 0} values
-                  </span>
+                    {attr.values ? attr.values.length : 0} <T text={"values"} /></span>
                 </div>
 
                 {/* User-Friendly Chip Layout for Values */}
@@ -162,7 +158,7 @@ export default function VariantManager() {
                       </div>
                     ))
                   ) : (
-                    <p style={emptyTextStyle}>No values added yet.</p>
+                    <p style={emptyTextStyle}><T text={"No values added yet."} /></p>
                   )}
                 </div>
 
@@ -188,8 +184,7 @@ export default function VariantManager() {
                     style={addBtnStyle}
                     disabled={!newValueInputs[attr.id]?.trim()}
                   >
-                    Add
-                  </button>
+                    <T text={"Add"} /></button>
                 </div>
               </div>
             ))

@@ -1,3 +1,5 @@
+import { useT } from "../../i18n/LanguageContext";
+import { T } from "../../i18n/LanguageContext";
 import React from "react";
 import { X, AlertTriangle } from "lucide-react";
 
@@ -10,6 +12,7 @@ export default function DeleteConfirmModal({
   loading = false,
   error = null,
 }) {
+  const t = useT();
   if (!isOpen) return null;
 
   return (
@@ -23,14 +26,13 @@ export default function DeleteConfirmModal({
           <AlertTriangle size={28} color="#dc2626" />
         </div>
 
-        <h2 style={styles.title}>Delete {itemType}</h2>
+        <h2 style={styles.title}><T text={"Delete "} />{itemType}</h2>
 
         <p style={styles.description}>
-          This will permanently delete
-          <strong style={{ color: "#0f172a" }}> {itemName}</strong>.
+          <T text={"This will permanently delete"} /><strong style={{ color: "#0f172a" }}> {itemName}</strong>.
         </p>
 
-        <p style={styles.warning}>This action cannot be undone.</p>
+        <p style={styles.warning}><T text={"This action cannot be undone."} /></p>
 
         {error && <div style={styles.errorBox}>{error}</div>}
 
@@ -40,14 +42,13 @@ export default function DeleteConfirmModal({
             disabled={loading}
             style={styles.cancelButton}
           >
-            Cancel
-          </button>
+            <T text={"Cancel"} /></button>
           <button
             onClick={onConfirm}
             disabled={loading}
             style={styles.deleteButton}
           >
-            {loading ? "Deleting..." : "Delete"}
+            {t(loading ? "Deleting..." : "Delete")}
           </button>
         </div>
       </div>

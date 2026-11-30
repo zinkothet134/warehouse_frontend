@@ -1,8 +1,11 @@
+import { useT } from "../i18n/LanguageContext";
+import { T } from "../i18n/LanguageContext";
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../libs/api";
 
 export default function LocationList() {
+  const t = useT();
   const navigate = useNavigate();
   const [locations, setLocations] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -26,7 +29,7 @@ export default function LocationList() {
   }, []);
 
   if (loading) {
-    return <div style={styles.center}>Loading locations...</div>;
+    return <div style={styles.center}><T text={"Loading locations..."} /></div>;
   }
 
   return (
@@ -34,10 +37,9 @@ export default function LocationList() {
       {/* HEADER SECTION WITH ADD BUTTON */}
       <div style={styles.header}>
         <div>
-          <h1 style={styles.pageTitle}>Warehouse Locations</h1>
+          <h1 style={styles.pageTitle}><T text={"Warehouse Locations"} /></h1>
           <p style={styles.subtitle}>
-            Manage inventory storage zones and facilities
-          </p>
+            <T text={"Manage inventory storage zones and facilities"} /></p>
         </div>
 
         {/* ADD LOCATION BUTTON */}
@@ -45,8 +47,7 @@ export default function LocationList() {
           onClick={() => navigate("/inventory/locations/add")}
           style={styles.addBtn}
         >
-          + Add Location
-        </button>
+          <T text={"+ Add Location"} /></button>
       </div>
 
       {error && <div style={styles.errorCard}>⚠️ {error}</div>}
@@ -55,18 +56,17 @@ export default function LocationList() {
       <div style={styles.tableCard}>
         {locations.length === 0 && !error ? (
           <div style={styles.emptyState}>
-            No locations found. Click "Add Location" to create one.
-          </div>
+            <T text={"No locations found. Click \"Add Location\" to create one."} /></div>
         ) : (
           <div style={styles.tableResponsive}>
             <table style={styles.table}>
               <thead>
                 <tr>
-                  <th style={styles.th}>Name</th>
-                  <th style={styles.th}>Zone</th>
-                  <th style={styles.th}>Address</th>
-                  <th style={styles.th}>Status</th>
-                  <th style={styles.th}>Actions</th>
+                  <th style={styles.th}><T text={"Name"} /></th>
+                  <th style={styles.th}><T text={"Zone"} /></th>
+                  <th style={styles.th}><T text={"Address"} /></th>
+                  <th style={styles.th}><T text={"Status"} /></th>
+                  <th style={styles.th}><T text={"Actions"} /></th>
                 </tr>
               </thead>
               <tbody>
@@ -89,7 +89,7 @@ export default function LocationList() {
                             : styles.statusInactive
                         }
                       >
-                        {loc.is_active ? "Active" : "Inactive"}
+                        {t(loc.is_active ? "Active" : "Inactive")}
                       </span>
                     </td>
                     <td style={styles.td}>
@@ -99,8 +99,7 @@ export default function LocationList() {
                           navigate(`/inventory/locations/edit/${loc.id}`)
                         }
                       >
-                        Edit
-                      </button>
+                        <T text={"Edit"} /></button>
                     </td>
                   </tr>
                 ))}

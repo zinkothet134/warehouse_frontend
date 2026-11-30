@@ -12,6 +12,7 @@
   "dependencies": {
     "@zxing/browser": "^0.2.0",
     "axios": "^1.17.0",
+    "exceljs": "^4.4.0",
     "jwt-decode": "^4.0.0",
     "lucide-react": "^1.17.0",
     "qrcode.react": "^4.2.0",

@@ -1,12 +1,59 @@
+import { T, useT, useLanguage } from "../i18n/LanguageContext";
+import { ArrowDownUp, Search } from "lucide-react";
 import React, { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../libs/api";
 
+
+// Keep the same product-name resolution as the Purchase Order selector.
+// Some variants only contain the numeric product ID, so catalogNames is an
+// optional lookup populated from the existing product catalog endpoint.
+const getProductName = (variant, catalogNames) => {
+  const productId = typeof variant.product === "object"
+    ? variant.product?.id
+    : variant.product ?? variant.product_id;
+  return (
+    variant.product_name ||
+    variant.product?.name ||
+    variant.product?.title ||
+    variant.name ||
+    catalogNames.byVariant[String(variant.id)] ||
+    catalogNames.byProduct[String(productId)] ||
+    `Product #${productId || variant.id}`
+  );
+};
+
+const getVariantDetails = (variant) => {
+  const details = [variant.color, variant.size].filter(
+    (value) => value !== null && value !== undefined && String(value).trim() !== ""
+  );
+  if (Array.isArray(variant.attribute_values)) {
+    for (const attribute of variant.attribute_values) {
+      const key = attribute.attribute?.name || attribute.attribute_name || "";
+      const value = attribute.value_name || attribute.value?.name || attribute.value;
+      if (value !== null && value !== undefined && String(value).trim()) {
+        details.push(key ? `${key}: ${value}` : String(value));
+      }
+    }
+  }
+  return [...new Set(details.map(String))].join(" / ");
+};
+
+const productCollator = new Intl.Collator(undefined, {
+  numeric: true,
+  sensitivity: "base",
+});
+
 export default function ReceiveStock() {
+  const t = useT();
+  const { language } = useLanguage();
   const navigate = useNavigate();
 
   const [variants, setVariants] = useState([]);
   const [locations, setLocations] = useState([]);
+  const [catalogNames, setCatalogNames] = useState({ byVariant: {}, byProduct: {} });
+  const [variantSearch, setVariantSearch] = useState("");
+  const [variantSort, setVariantSort] = useState("name-asc");
 
   const [formData, setFormData] = useState({
     variant: "",
@@ -29,12 +76,42 @@ export default function ReceiveStock() {
     const fetchDropdownData = async () => {
       try {
         const [variantsRes, locationsRes] = await Promise.all([
-          api.get("products/variants/?page_size=100"),
+          api.get("products/variants/?page_size=500"),
           api.get("inventory/locations/"),
         ]);
 
-        setVariants(variantsRes.data.results || variantsRes.data);
-        setLocations(locationsRes.data.results || locationsRes.data);
+        const variantRows = variantsRes.data.results || variantsRes.data;
+        const locationRows = locationsRes.data.results || locationsRes.data;
+        setVariants(Array.isArray(variantRows) ? variantRows : []);
+        setLocations(Array.isArray(locationRows) ? locationRows : []);
+
+        // Fallback: resolve product names when the variant API supplies only
+        // product IDs (same approach as Create Purchase Order).
+        if (Array.isArray(variantRows) && variantRows.some((v) =>
+          !v.product_name && !v.product?.name && !v.name
+        )) {
+          try {
+            const catalogRes = await api.get("products/catalog/", {
+              params: { page_size: 500 },
+            });
+            const catalogRows = catalogRes.data.results || catalogRes.data;
+            if (Array.isArray(catalogRows)) {
+              const byVariant = {};
+              const byProduct = {};
+              for (const product of catalogRows) {
+                if (!product?.name) continue;
+                byProduct[String(product.id)] = product.name;
+                for (const variant of product.variants || []) {
+                  byVariant[String(variant.id)] = product.name;
+                }
+              }
+              setCatalogNames({ byVariant, byProduct });
+            }
+          } catch {
+            // The catalog lookup is optional; SKU selection must still work.
+            console.warn("Optional product-name lookup failed; showing available variant data.");
+          }
+        }
       } catch (err) {
         setError("Failed to load data for the form.");
       } finally {
@@ -84,27 +161,73 @@ export default function ReceiveStock() {
     fetchStockBalance();
   }, [formData.variant, formData.location]);
 
-  // 3. Alphabetically Sort Product Variants
-  const sortedVariants = useMemo(() => {
-    if (!Array.isArray(variants)) return [];
-
-    return [...variants].sort((a, b) => {
-      const nameA = a.product_name || a.product?.name || "";
-      const nameB = b.product_name || b.product?.name || "";
-      return nameA.localeCompare(nameB);
+  // 3. Search and sort variant options, without changing the selected ID.
+  const sortedVariantOptions = useMemo(() => {
+    const options = variants.map((variant) => {
+      const productName = String(getProductName(variant, catalogNames));
+      const details = getVariantDetails(variant);
+      const sku = String(variant.sku || `Variant #${variant.id}`);
+      return {
+        ...variant,
+        optionName: productName,
+        optionLabel: [productName, details, sku].filter(Boolean).join(" — "),
+      };
     });
-  }, [variants]);
+    options.sort((a, b) => {
+      const byName = productCollator.compare(a.optionName, b.optionName);
+      const bySku = productCollator.compare(String(a.sku || ""), String(b.sku || ""));
+      if (variantSort === "name-desc") return -byName || bySku;
+      if (variantSort === "sku-asc") return bySku || byName;
+      if (variantSort === "sku-desc") return -bySku || byName;
+      return byName || bySku;
+    });
+    return options;
+  }, [variants, catalogNames, variantSort]);
+
+  const matchedVariants = useMemo(() => {
+    const query = variantSearch.trim().toLocaleLowerCase();
+    return sortedVariantOptions.filter((variant) =>
+      !query || variant.optionLabel.toLocaleLowerCase().includes(query)
+    );
+  }, [sortedVariantOptions, variantSearch]);
+
+  // Keep a selected item in the dropdown even if a new search excludes it.
+  const selectedVariant = sortedVariantOptions.find(
+    (variant) => String(variant.id) === String(formData.variant)
+  );
+  const selectableVariants = selectedVariant && !matchedVariants.some(
+    (variant) => String(variant.id) === String(selectedVariant.id)
+  ) ? [selectedVariant, ...matchedVariants] : matchedVariants;
+
+  const pickerLabels = language === "my"
+    ? {
+        search: "ပစ္စည်းအမည်၊ SKU၊ အရောင် သို့မဟုတ် Size ဖြင့်ရှာရန်...",
+        sort: "အစီအစဉ်စီရန်",
+        nameAsc: "ပစ္စည်းအမည် A–Z",
+        nameDesc: "ပစ္စည်းအမည် Z–A",
+        skuAsc: "SKU A–Z",
+        skuDesc: "SKU Z–A",
+        noMatch: "ကိုက်ညီသောပစ္စည်း မတွေ့ပါ",
+        matchCount: "မျိုး ရှာတွေ့သည်",
+      }
+    : {
+        search: "Search product name, SKU, color or size...",
+        sort: "Sort products",
+        nameAsc: "Name A–Z",
+        nameDesc: "Name Z–A",
+        skuAsc: "SKU A–Z",
+        skuDesc: "SKU Z–A",
+        noMatch: "No matching variants",
+        matchCount: "matching variants",
+      };
 
   const handleChange = (e) => {
-    setFormData({
-      ...formData,
+    setFormData((previous) => ({
+      ...previous,
       [e.target.name]: e.target.value,
-    });
+    }));
+    if (e.target.name === "variant") setVariantSearch("");
   };
-
-  const selectedVariant = Array.isArray(variants)
-    ? variants.find((v) => String(v.id) === String(formData.variant))
-    : null;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -123,7 +246,7 @@ export default function ReceiveStock() {
   };
 
   if (loading) {
-    return <div style={styles.center}>Loading inventory form...</div>;
+    return <div style={styles.center}><T text={"Loading inventory form..."} /></div>;
   }
 
   return (
@@ -131,8 +254,8 @@ export default function ReceiveStock() {
       {/* HEADER */}
       <div style={styles.header}>
         <div>
-          <h1 style={styles.pageTitle}>Receive New Shipment</h1>
-          <p style={styles.subtitle}>Add inventory into warehouse stock</p>
+          <h1 style={styles.pageTitle}><T text={"Receive New Shipment"} /></h1>
+          <p style={styles.subtitle}><T text={"Add inventory into warehouse stock"} /></p>
         </div>
       </div>
 
@@ -142,35 +265,69 @@ export default function ReceiveStock() {
       <form onSubmit={handleSubmit} style={styles.formCard}>
         {/* PRODUCT INFORMATION */}
         <div style={styles.section}>
-          <h3 style={styles.sectionTitle}>Product Information</h3>
+          <h3 style={styles.sectionTitle}><T text={"Product Information"} /></h3>
 
           <div style={styles.grid}>
             <div>
-              <label style={styles.label}>Product Variant</label>
+              <label style={styles.label} htmlFor="receive-variant">
+                <T text={"Product Variant"} />
+              </label>
+              <div style={styles.pickerControls}>
+                <div style={styles.searchWrap}>
+                  <Search size={16} color="#64748b" aria-hidden="true" />
+                  <input
+                    id="receive-variant-search"
+                    type="search"
+                    value={variantSearch}
+                    onChange={(e) => setVariantSearch(e.target.value)}
+                    placeholder={pickerLabels.search}
+                    aria-label={pickerLabels.search}
+                    style={styles.searchInput}
+                  />
+                </div>
+                <div style={styles.sortWrap}>
+                  <label htmlFor="receive-variant-sort" style={styles.sortLabel}>
+                    <ArrowDownUp size={14} aria-hidden="true" />
+                    {pickerLabels.sort}
+                  </label>
+                  <select
+                    id="receive-variant-sort"
+                    value={variantSort}
+                    onChange={(e) => setVariantSort(e.target.value)}
+                    aria-label={pickerLabels.sort}
+                    style={styles.sortSelect}
+                  >
+                    <option value="name-asc">{pickerLabels.nameAsc}</option>
+                    <option value="name-desc">{pickerLabels.nameDesc}</option>
+                    <option value="sku-asc">{pickerLabels.skuAsc}</option>
+                    <option value="sku-desc">{pickerLabels.skuDesc}</option>
+                  </select>
+                </div>
+              </div>
               <select
+                id="receive-variant"
                 name="variant"
                 value={formData.variant}
                 onChange={handleChange}
                 required
                 style={styles.input}
               >
-                <option value="">Select SKU</option>
-                {sortedVariants.length === 0 ? (
-                  <option value="" disabled>
-                    No variants available.
+                <option value=""><T text={"Select SKU"} /></option>
+                {selectableVariants.map((variant) => (
+                  <option key={variant.id} value={variant.id}>
+                    {variant.optionLabel}
                   </option>
-                ) : (
-                  sortedVariants.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.product_name || v.product?.name || "Product"} — {v.sku}
-                    </option>
-                  ))
-                )}
+                ))}
               </select>
+              <div style={styles.matchHint} role="status" aria-live="polite">
+                {matchedVariants.length === 0
+                  ? pickerLabels.noMatch
+                  : `${matchedVariants.length} ${pickerLabels.matchCount}`}
+              </div>
             </div>
 
             <div>
-              <label style={styles.label}>Warehouse Location</label>
+              <label style={styles.label}><T text={"Warehouse Location"} /></label>
               <select
                 name="location"
                 value={formData.location}
@@ -178,11 +335,10 @@ export default function ReceiveStock() {
                 required
                 style={styles.input}
               >
-                <option value="">Select Location</option>
+                <option value=""><T text={"Select Location"} /></option>
                 {!Array.isArray(locations) || locations.length === 0 ? (
                   <option value="" disabled>
-                    No locations available.
-                  </option>
+                    <T text={"No locations available."} /></option>
                 ) : (
                   locations.map((loc) => (
                     <option key={loc.id} value={loc.id}>
@@ -199,9 +355,7 @@ export default function ReceiveStock() {
           {selectedVariant && (
             <div style={styles.previewCard}>
               <div style={styles.previewTitle}>
-                {selectedVariant.product_name ||
-                  selectedVariant.product?.name ||
-                  "Unknown Product"}
+                {getProductName(selectedVariant, catalogNames)}
               </div>
               <div style={styles.previewSku}>{selectedVariant.sku}</div>
 
@@ -224,8 +378,7 @@ export default function ReceiveStock() {
                   })
                 ) : (
                   <span style={{ fontSize: "13px", color: "#64748b" }}>
-                    See SKU for variant details
-                  </span>
+                    <T text={"See SKU for variant details"} /></span>
                 )}
               </div>
             </div>
@@ -234,13 +387,13 @@ export default function ReceiveStock() {
 
         {/* STOCK INFORMATION */}
         <div style={styles.section}>
-          <h3 style={styles.sectionTitle}>Stock Information</h3>
+          <h3 style={styles.sectionTitle}><T text={"Stock Information"} /></h3>
 
           {/* 🟢 LIVE STOCK BANNER 🟢 */}
           {formData.variant && (
             <div style={styles.stockBanner}>
               <span style={styles.stockBannerText}>
-                ℹ️ Current Stock{" "}
+                <T text={"ℹ️ Current Stock"} />{" "}
                 {formData.location
                   ? "at selected location"
                   : "across all locations"}
@@ -254,7 +407,7 @@ export default function ReceiveStock() {
 
           <div style={styles.grid}>
             <div>
-              <label style={styles.label}>Quantity Received</label>
+              <label style={styles.label}><T text={"Quantity Received"} /></label>
               <input
                 type="number"
                 min="1"
@@ -263,12 +416,12 @@ export default function ReceiveStock() {
                 onChange={handleChange}
                 required
                 style={styles.input}
-                placeholder="e.g. 50"
+                placeholder={t("e.g. 50")}
               />
             </div>
 
             <div>
-              <label style={styles.label}>Low Stock Alert</label>
+              <label style={styles.label}><T text={"Low Stock Alert"} /></label>
               <input
                 type="number"
                 min="0"
@@ -289,11 +442,10 @@ export default function ReceiveStock() {
             onClick={() => navigate("/inventory/levels")}
             style={styles.cancelBtn}
           >
-            Cancel
-          </button>
+            <T text={"Cancel"} /></button>
 
           <button type="submit" disabled={submitting} style={styles.submitBtn}>
-            {submitting ? "Saving..." : "Save Stock"}
+            {t(submitting ? "Saving..." : "Save Stock")}
           </button>
         </div>
       </form>
@@ -377,6 +529,62 @@ const styles = {
     color: "#334155",
     outline: "none",
     background: "#ffffff",
+  },
+  pickerControls: {
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "end",
+    gap: "8px",
+    marginBottom: "8px",
+  },
+  searchWrap: {
+    display: "flex",
+    alignItems: "center",
+    gap: "8px",
+    flex: "1 1 195px",
+    minWidth: "170px",
+    height: "40px",
+    boxSizing: "border-box",
+    border: "1px solid #cbd5e1",
+    borderRadius: "8px",
+    padding: "0 10px",
+    background: "#fff",
+  },
+  searchInput: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: "13px",
+    border: "none",
+    outline: "none",
+    background: "transparent",
+    color: "#334155",
+  },
+  sortWrap: {
+    flex: "0 1 150px",
+    minWidth: "140px",
+  },
+  sortLabel: {
+    display: "flex",
+    alignItems: "center",
+    gap: "4px",
+    color: "#64748b",
+    fontSize: "11px",
+    marginBottom: "3px",
+  },
+  sortSelect: {
+    width: "100%",
+    height: "40px",
+    padding: "7px",
+    borderRadius: "8px",
+    background: "#fff",
+    color: "#334155",
+    border: "1px solid #cbd5e1",
+    fontSize: "12px",
+  },
+  matchHint: {
+    marginTop: "5px",
+    color: "#64748b",
+    fontSize: "11px",
   },
   previewCard: {
     marginTop: "16px",

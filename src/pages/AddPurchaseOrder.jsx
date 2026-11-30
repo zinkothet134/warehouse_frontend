@@ -1,16 +1,75 @@
-import { useState, useEffect } from "react";
-import { Loader2, Plus, Trash2 } from "lucide-react";
+import { PT as T } from "../components/purchasing/PurchaseTranslate";
+import { useState, useEffect, useMemo } from "react";
+import { ArrowDownUp, Loader2, Plus, Search, Trash2 } from "lucide-react";
+import { jwtDecode } from "jwt-decode";
 import { useNavigate } from "react-router-dom";
 import api from "../libs/api";
+import { useLanguage } from "../i18n/LanguageContext";
+
+// UI-only role check; Django remains the authority for payment permissions.
+function isBusinessAdmin() {
+  try {
+    const token = localStorage.getItem("access");
+    return Boolean(token && jwtDecode(token).role === "ADMIN");
+  } catch {
+    return false;
+  }
+}
+
+const moneyMinor = (input) => {
+  const value = String(input ?? "").trim();
+  if (!/^\d+(?:\.\d{1,2})?$/.test(value)) return null;
+  const num = Math.round(Number(value) * 100);
+  return Number.isSafeInteger(num) && num >= 0 ? num : null;
+};
+const formatAmount = (minor) => (minor / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+// The variant endpoint may provide either product_name or a nested product.
+// A catalog lookup is used as an optional fallback when neither is present.
+const variantProductName = (variant, names) => {
+  const productId = typeof variant.product === "object"
+    ? variant.product?.id
+    : variant.product ?? variant.product_id;
+  return (
+    variant.product_name ||
+    variant.product?.name ||
+    variant.product?.title ||
+    variant.name ||
+    names.byVariant[String(variant.id)] ||
+    names.byProduct[String(productId)] ||
+    `Product #${productId || variant.id}`
+  );
+};
+
+const variantOptionLabel = (variant, names) => {
+  const name = variantProductName(variant, names);
+  const details = [variant.color, variant.size].filter((value) =>
+    value !== undefined && value !== null && String(value).trim() !== ""
+  );
+  const sku = variant.sku || `Variant #${variant.id}`;
+  return [name, ...(details.length ? [details.join(" / ")] : []), sku].join(" — ");
+};
+
+const alphabetical = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
 export default function AddPurchaseOrder() {
   const navigate = useNavigate();
+  const { language } = useLanguage();
   const [loadingData, setLoadingData] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+  const isAdmin = isBusinessAdmin();
+  const [payment, setPayment] = useState({
+    amount_paid_now: "0",
+    initial_payment_method: "CASH",
+    payment_due_date: "",
+  });
 
   // Dropdown Data
   const [suppliers, setSuppliers] = useState([]);
   const [products, setProducts] = useState([]);
+  const [catalogNames, setCatalogNames] = useState({ byVariant: {}, byProduct: {} });
+  const [variantSort, setVariantSort] = useState("name-asc");
 
   // Form State
   const [poDetails, setPoDetails] = useState({
@@ -21,22 +80,102 @@ export default function AddPurchaseOrder() {
   });
 
   const [items, setItems] = useState([
-    { product_variant: "", quantity: 1, unit_cost: "" },
+    { product_variant: "", quantity: 1, unit_cost: "", search: "" },
   ]);
+
+  const itemTotals = items.map((item) => {
+    const cents = moneyMinor(item.unit_cost);
+    const qty = Number(item.quantity);
+    return cents === null || !Number.isSafeInteger(qty) || qty < 1 ? null : cents * qty;
+  });
+  const totalMinor = itemTotals.every((n) => n !== null && Number.isSafeInteger(n))
+    ? itemTotals.reduce((sum, n) => sum + n, 0)
+    : null;
+  const paidMinor = moneyMinor(payment.amount_paid_now);
+  const balanceMinor = totalMinor === null || paidMinor === null ? null : Math.max(0, totalMinor - paidMinor);
+
+  // Client-side search and ordering apply to the available variant options.
+  // They never change IDs, costs, quantities, or the purchase-order payload.
+  const sortedVariantOptions = useMemo(() => {
+    const variants = products.map((variant) => ({
+      ...variant,
+      optionName: String(variantProductName(variant, catalogNames)),
+      optionLabel: variantOptionLabel(variant, catalogNames),
+    }));
+    variants.sort((a, b) => {
+      const byName = alphabetical.compare(a.optionName, b.optionName);
+      const bySku = alphabetical.compare(String(a.sku || ""), String(b.sku || ""));
+      if (variantSort === "name-desc") return -byName || bySku;
+      if (variantSort === "sku-asc") return bySku || byName;
+      if (variantSort === "sku-desc") return -bySku || byName;
+      return byName || bySku;
+    });
+    return variants;
+  }, [products, catalogNames, variantSort]);
+
+  const labels = language === "my"
+    ? {
+        search: "ပစ္စည်းအမည် သို့မဟုတ် SKU ဖြင့်ရှာရန်...",
+        sort: "အစီအစဉ်စီရန်",
+        nameAsc: "ပစ္စည်းအမည် (က→အ / A–Z)",
+        nameDesc: "ပစ္စည်းအမည် (အ→က / Z–A)",
+        skuAsc: "SKU (A–Z)",
+        skuDesc: "SKU (Z–A)",
+        noMatch: "ကိုက်ညီသောပစ္စည်း မတွေ့ပါ",
+        matchCount: "မျိုး ရှာတွေ့သည်",
+      }
+    : {
+        search: "Search product name or SKU...",
+        sort: "Sort products",
+        nameAsc: "Name (A–Z)",
+        nameDesc: "Name (Z–A)",
+        skuAsc: "SKU (A–Z)",
+        skuDesc: "SKU (Z–A)",
+        noMatch: "No matching variants",
+        matchCount: "matching variants",
+      };
 
   // 1. Fetch dropdown data on mount
   useEffect(() => {
     const fetchDropdownData = async () => {
       try {
         const [supplierRes, productRes] = await Promise.all([
-          api.get("/purchasing/suppliers/"),
+          api.get("/purchasing/suppliers/", { params: { page_size: 50 } }),
           // UPDATE THIS URL if your products API path is different!
-          api.get("/products/variants/"),
+          api.get("/products/variants/", { params: { page_size: 500 } }),
         ]);
 
-        // Handle DRF pagination (.results) if present
-        setSuppliers(supplierRes.data.results || supplierRes.data);
-        setProducts(productRes.data.results || productRes.data);
+        // Handle DRF pagination (.results) if present.
+        const supplierRows = supplierRes.data.results || supplierRes.data;
+        const variantRows = productRes.data.results || productRes.data;
+        setSuppliers(Array.isArray(supplierRows) ? supplierRows : []);
+        setProducts(Array.isArray(variantRows) ? variantRows : []);
+
+        // Some variant serializers expose only a numeric product ID. In that
+        // case, recover the name from the catalog endpoint without making the
+        // purchase-order form dependent on that optional request.
+        if (Array.isArray(variantRows) && variantRows.some((v) =>
+          !v.product_name && !v.product?.name && !v.name
+        )) {
+          try {
+            const catalogRes = await api.get("products/catalog/", { params: { page_size: 500 } });
+            const catalogRows = catalogRes.data.results || catalogRes.data;
+            if (Array.isArray(catalogRows)) {
+              const byVariant = {};
+              const byProduct = {};
+              for (const product of catalogRows) {
+                if (!product?.name) continue;
+                byProduct[String(product.id)] = product.name;
+                for (const variant of product.variants || []) {
+                  byVariant[String(variant.id)] = product.name;
+                }
+              }
+              setCatalogNames({ byVariant, byProduct });
+            }
+          } catch (catalogError) {
+            console.warn("Catalog name lookup unavailable; displaying variant identifiers.");
+          }
+        }
       } catch (err) {
         alert("Error loading suppliers or products");
       } finally {
@@ -54,13 +193,15 @@ export default function AddPurchaseOrder() {
 
   // 3. Handlers for Dynamic Items
   const handleItemChange = (index, field, value) => {
-    const newItems = [...items];
-    newItems[index][field] = value;
-    setItems(newItems);
+    setItems((previous) => previous.map((item, row) =>
+      row === index
+        ? { ...item, [field]: value, ...(field === "product_variant" ? { search: "" } : {}) }
+        : item
+    ));
   };
 
   const addItemRow = () => {
-    setItems([...items, { product_variant: "", quantity: 1, unit_cost: "" }]);
+    setItems((previous) => [...previous, { product_variant: "", quantity: 1, unit_cost: "", search: "" }]);
   };
 
   const removeItemRow = (index) => {
@@ -69,51 +210,70 @@ export default function AddPurchaseOrder() {
     }
   };
 
-  // 4. Submit
+  // 4. Create purchase order and (optional) initial supplier payment
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!poDetails.supplier) return alert("Please select a supplier");
-
-    // Validate items
-    const isValid = items.every(
-      (item) => item.product_variant && item.quantity > 0 && item.unit_cost,
-    );
-    if (!isValid)
-      return alert("Please fill out all product details correctly.");
+    if (saving) return;
+    setSubmitError("");
+    if (!poDetails.supplier) return setSubmitError("Please select a supplier.");
+    if (!items.every((item, index) => item.product_variant && itemTotals[index] !== null)) {
+      return setSubmitError("Select footwear variants and enter valid quantities and unit costs.");
+    }
+    if (totalMinor === null || !Number.isSafeInteger(totalMinor) || totalMinor <= 0) {
+      return setSubmitError("Enter a valid positive purchase total.");
+    }
+    if (paidMinor === null || paidMinor > totalMinor) {
+      return setSubmitError("Supplier payment must be between zero and the order total.");
+    }
+    if (paidMinor > 0 && !isAdmin) {
+      return setSubmitError("Only a business Admin may record supplier payments.");
+    }
 
     setSaving(true);
     try {
       const payload = {
         ...poDetails,
-        items: items,
+        expected_delivery: poDetails.expected_delivery || null,
+        payment_due_date: payment.payment_due_date || null,
+        amount_paid_now: (paidMinor / 100).toFixed(2),
+        initial_payment_method: payment.initial_payment_method,
+        items: items.map((item) => ({
+          product_variant: Number(item.product_variant),
+          quantity: Number(item.quantity),
+          unit_cost: (moneyMinor(item.unit_cost) / 100).toFixed(2),
+        })),
       };
-
-      await api.post("/purchasing/purchase-orders/", payload);
+      await api.post("purchasing/purchase-orders/", payload);
       navigate("/purchasing/purchase-orders");
     } catch (err) {
-      alert("Failed to create order. Please check the console.");
-      console.error(err.response?.data || err);
+      const data = err.response?.data;
+      setSubmitError(
+        typeof data?.detail === "string" ? data.detail
+          : typeof data === "object" && data !== null
+            ? Object.entries(data).map(([key, value]) => `${key}: ${Array.isArray(value) ? value.join(", ") : String(value)}`).join(" · ")
+            : "Failed to create purchase order. Check your connection and data."
+      );
     } finally {
       setSaving(false);
     }
   };
 
-  if (loadingData) return <div style={styles.page}>Loading form data...</div>;
+  if (loadingData) return <div style={styles.page}><T text={"Loading form data..."} /></div>;
 
   return (
     <div style={styles.page}>
       <div style={styles.card}>
         <div style={styles.header}>
-          <h2 style={styles.title}>Create Purchase Order</h2>
+          <h2 style={styles.title}><T text={"Create Purchase Order"} /></h2>
         </div>
 
         <form onSubmit={handleSubmit} style={styles.form}>
           {/* PARENT DETAILS */}
           <div style={styles.section}>
-            <h3 style={styles.sectionTitle}>Order Details</h3>
+            <h3 style={styles.sectionTitle}><T text={"Order Details"} /></h3>
             <div style={styles.grid}>
               <div style={styles.inputWrapper}>
-                <label style={styles.label}>Supplier *</label>
+                <label style={styles.label}><T text={"Supplier *"} /></label>
                 <select
                   name="supplier"
                   value={poDetails.supplier}
@@ -121,13 +281,12 @@ export default function AddPurchaseOrder() {
                   style={styles.input}
                   required
                 >
-                  <option value="">-- Select Supplier --</option>
+                  <option value=""><T text={"-- Select Supplier --"} /></option>
 
                   {/* 👇 Added the array safety check here */}
                   {!Array.isArray(suppliers) || suppliers.length === 0 ? (
                     <option value="" disabled>
-                      No suppliers available
-                    </option>
+                      <T text={"No suppliers available"} /></option>
                   ) : (
                     suppliers.map((sup) => (
                       <option key={sup.id} value={sup.id}>
@@ -139,7 +298,7 @@ export default function AddPurchaseOrder() {
               </div>
 
               <div style={styles.inputWrapper}>
-                <label style={styles.label}>Expected Delivery</label>
+                <label style={styles.label}><T text={"Expected Delivery"} /></label>
                 <input
                   type="date"
                   name="expected_delivery"
@@ -150,21 +309,21 @@ export default function AddPurchaseOrder() {
               </div>
 
               <div style={styles.inputWrapper}>
-                <label style={styles.label}>Status</label>
+                <label style={styles.label}><T text={"Status"} /></label>
                 <select
                   name="status"
                   value={poDetails.status}
                   onChange={handleDetailChange}
                   style={styles.input}
                 >
-                  <option value="DRAFT">Draft</option>
-                  <option value="ORDERED">Ordered</option>
+                  <option value="DRAFT"><T text={"Draft"} /></option>
+                  <option value="ORDERED"><T text={"Ordered"} /></option>
                 </select>
               </div>
             </div>
 
             <div style={styles.inputWrapper}>
-              <label style={styles.label}>Notes</label>
+              <label style={styles.label}><T text={"Notes"} /></label>
               <textarea
                 name="notes"
                 rows={2}
@@ -187,41 +346,83 @@ export default function AddPurchaseOrder() {
                 marginBottom: "16px",
               }}
             >
-              <h3 style={styles.sectionTitle}>Line Items *</h3>
-              <button type="button" onClick={addItemRow} style={styles.addBtn}>
-                <Plus size={16} /> Add Row
-              </button>
+              <h3 style={styles.sectionTitle}><T text={"Line Items *"} /></h3>
+              <div style={styles.itemActions}>
+                <label style={styles.sortLabel} htmlFor="variant-sort">
+                  <ArrowDownUp size={15} aria-hidden="true" />
+                  <span>{labels.sort}</span>
+                </label>
+                <select
+                  id="variant-sort"
+                  value={variantSort}
+                  onChange={(e) => setVariantSort(e.target.value)}
+                  style={styles.sortSelect}
+                  aria-label={labels.sort}
+                >
+                  <option value="name-asc">{labels.nameAsc}</option>
+                  <option value="name-desc">{labels.nameDesc}</option>
+                  <option value="sku-asc">{labels.skuAsc}</option>
+                  <option value="sku-desc">{labels.skuDesc}</option>
+                </select>
+                <button type="button" onClick={addItemRow} style={styles.addBtn}>
+                  <Plus size={16} /> <T text={"Add Row"} />
+                </button>
+              </div>
             </div>
 
             {items.map((item, index) => (
               <div key={index} style={styles.itemRow}>
-                <div style={{ ...styles.inputWrapper, flex: 3 }}>
-                  <label style={styles.label}>Product Variant</label>
-                  <select
-                    value={item.product_variant}
-                    onChange={(e) =>
-                      handleItemChange(index, "product_variant", e.target.value)
-                    }
-                    style={styles.input}
-                    required
-                  >
-                    <option value="">Select a product...</option>
-                    {!Array.isArray(products) || products.length === 0 ? (
-                      <option value="" disabled>
-                        No products available
-                      </option>
-                    ) : (
-                      products.map((prod) => (
-                        <option key={prod.id} value={prod.id}>
-                          {prod.sku || `Product #${prod.id}`}
-                        </option>
-                      ))
-                    )}
-                  </select>
+                <div style={{ ...styles.inputWrapper, flex: 3, minWidth: "220px" }}>
+                  <label style={styles.label} htmlFor={`variant-${index}`}><T text={"Product Variant"} /></label>
+                  <div style={styles.searchWrap}>
+                    <Search size={16} color="#64748b" aria-hidden="true" />
+                    <input
+                      type="search"
+                      value={item.search || ""}
+                      onChange={(e) => handleItemChange(index, "search", e.target.value)}
+                      placeholder={labels.search}
+                      aria-label={labels.search}
+                      style={styles.searchInput}
+                    />
+                  </div>
+                  {(() => {
+                    const query = (item.search || "").trim().toLocaleLowerCase();
+                    const matched = sortedVariantOptions.filter((variant) =>
+                      !query || variant.optionLabel.toLocaleLowerCase().includes(query)
+                    );
+                    // Keep a previously selected variant visible while filtering.
+                    const selected = sortedVariantOptions.find((variant) =>
+                      String(variant.id) === String(item.product_variant)
+                    );
+                    const options = selected && !matched.some((variant) => variant.id === selected.id)
+                      ? [selected, ...matched]
+                      : matched;
+                    return (
+                      <>
+                        <select
+                          id={`variant-${index}`}
+                          value={item.product_variant}
+                          onChange={(e) => handleItemChange(index, "product_variant", e.target.value)}
+                          style={styles.input}
+                          required
+                        >
+                          <option value=""><T text={"Select a product..."} /></option>
+                          {options.map((variant) => (
+                            <option key={variant.id} value={variant.id}>
+                              {variant.optionLabel}
+                            </option>
+                          ))}
+                        </select>
+                        <span style={styles.matchHint}>
+                          {matched.length === 0 ? labels.noMatch : `${matched.length} ${labels.matchCount}`}
+                        </span>
+                      </>
+                    );
+                  })()}
                 </div>
 
                 <div style={{ ...styles.inputWrapper, flex: 1 }}>
-                  <label style={styles.label}>Qty</label>
+                  <label style={styles.label}><T text={"Qty"} /></label>
                   <input
                     type="number"
                     min="1"
@@ -235,7 +436,7 @@ export default function AddPurchaseOrder() {
                 </div>
 
                 <div style={{ ...styles.inputWrapper, flex: 1 }}>
-                  <label style={styles.label}>Unit Cost ($)</label>
+                  <label style={styles.label}><T text={"Unit Cost (MMK)"} /></label>
                   <input
                     type="number"
                     step="0.01"
@@ -265,6 +466,43 @@ export default function AddPurchaseOrder() {
             ))}
           </div>
 
+          <hr style={styles.divider} />
+
+          {/* FINANCE DETAILS */}
+          <div style={styles.section}>
+            <h3 style={styles.sectionTitle}><T text={"Supplier Payment"} /></h3>
+            <div style={styles.grid}>
+              <div style={styles.inputWrapper}>
+                <label style={styles.label}><T text={"Payment Due Date"} /></label>
+                <input type="date" style={styles.input} value={payment.payment_due_date}
+                  onChange={(e) => setPayment((prev) => ({ ...prev, payment_due_date: e.target.value }))} />
+              </div>
+              <div style={styles.inputWrapper}>
+                <label style={styles.label}><T text={"Amount Paid Now (MMK)"} /></label>
+                <input type="number" min="0" step="0.01" style={styles.input}
+                  value={payment.amount_paid_now} disabled={!isAdmin || saving}
+                  onChange={(e) => setPayment((prev) => ({ ...prev, amount_paid_now: e.target.value }))} />
+              </div>
+              <div style={styles.inputWrapper}>
+                <label style={styles.label}><T text={"Payment Method"} /></label>
+                <select style={styles.input} disabled={!isAdmin || saving} value={payment.initial_payment_method}
+                  onChange={(e) => setPayment((prev) => ({ ...prev, initial_payment_method: e.target.value }))}>
+                  <option value="CASH"><T text={"Cash"} /></option>
+                  <option value="BANK"><T text={"Bank Transfer"} /></option>
+                  <option value="CARD"><T text={"Card"} /></option>
+                  <option value="OTHER"><T text={"Other"} /></option>
+                </select>
+              </div>
+            </div>
+            {!isAdmin && <p style={styles.hint}><T text={"Only Admin users can record payments. This order can be created as unpaid."} /></p>}
+            <div style={styles.amountBox}>
+              <div><T text={"Total Purchase Amount"} />: <strong>{totalMinor === null ? "—" : formatAmount(totalMinor)} MMK</strong></div>
+              <div><T text={"Amount Paid"} />: <strong>{paidMinor === null ? "—" : formatAmount(paidMinor)} MMK</strong></div>
+              <div><T text={"Outstanding Balance"} />: <strong style={{ color: "#b91c1c" }}>{balanceMinor === null ? "—" : formatAmount(balanceMinor)} MMK</strong></div>
+            </div>
+          </div>
+          {submitError && <p role="alert" style={styles.error}>{submitError}</p>}
+
           {/* FOOTER */}
           <div style={styles.footer}>
             <button
@@ -272,8 +510,7 @@ export default function AddPurchaseOrder() {
               onClick={() => navigate(-1)}
               style={styles.cancelBtn}
             >
-              Cancel
-            </button>
+              <T text={"Cancel"} /></button>
             <button type="submit" disabled={saving} style={styles.submitBtn}>
               {saving ? (
                 <Loader2 size={18} className="animate-spin" />
@@ -333,6 +570,12 @@ const styles = {
     borderRadius: "12px",
     border: "1px solid #e2e8f0",
   },
+  itemActions: { display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" },
+  sortLabel: { display: "flex", alignItems: "center", gap: "5px", fontSize: "12px", color: "#475569" },
+  sortSelect: { padding: "8px", border: "1px solid #cbd5e1", borderRadius: "8px", background: "#fff", fontSize: "12px", color: "#000", maxWidth: "205px" },
+  searchWrap: { display: "flex", alignItems: "center", gap: "8px", padding: "0 10px", border: "1px solid #cbd5e1", borderRadius: "8px", background: "#fff", minHeight: "39px" },
+  searchInput: { width: "100%", minWidth: 0, padding: "9px 0", border: "none", background: "transparent", outline: "none", fontSize: "13px" },
+  matchHint: { fontSize: "11px", color: "#64748b" },
   addBtn: {
     display: "flex",
     alignItems: "center",
@@ -360,6 +603,9 @@ const styles = {
     paddingTop: "24px",
     borderTop: "1px solid #e5e7eb",
   },
+  amountBox: { display: "grid", gap: "8px", background: "#eff6ff", padding: "14px", borderRadius: "10px", fontSize: "14px", color: "#1e293b" },
+  hint: { fontSize: "13px", color: "#64748b", margin: 0 },
+  error: { color: "#b91c1c", background: "#fef2f2", border: "1px solid #fecaca", borderRadius: "8px", padding: "12px" },
   cancelBtn: {
     padding: "10px 20px",
     background: "#fff",

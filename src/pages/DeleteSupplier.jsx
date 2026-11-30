@@ -1,3 +1,4 @@
+import { T } from "../i18n/LanguageContext";
 import { useState, useEffect } from "react";
 import { AlertTriangle, Loader2, X } from "lucide-react";
 import api from "../libs/api";
@@ -57,14 +58,13 @@ export default function DeleteSupplierModal({ supplier, onClose, onSuccess }) {
           <AlertTriangle size={32} color="#dc2626" />
         </div>
 
-        <h2 style={styles.title}>Delete Supplier</h2>
+        <h2 style={styles.title}><T text={"Delete Supplier"} /></h2>
 
         <p style={styles.description}>
-          This will permanently delete
-          <strong> {supplier.name}</strong>.
+          <T text={"This will permanently delete"} /><strong> {supplier.name}</strong>.
         </p>
 
-        <p style={styles.warning}>This action cannot be undone.</p>
+        <p style={styles.warning}><T text={"This action cannot be undone."} /></p>
 
         {error && <div style={styles.errorBox}>{error}</div>}
 
@@ -74,8 +74,7 @@ export default function DeleteSupplierModal({ supplier, onClose, onSuccess }) {
             disabled={loading}
             style={styles.cancelButton}
           >
-            Cancel
-          </button>
+            <T text={"Cancel"} /></button>
 
           <button
             onClick={handleDelete}
@@ -93,8 +92,7 @@ export default function DeleteSupplierModal({ supplier, onClose, onSuccess }) {
                   className="animate-spin"
                   style={{ marginRight: 8 }}
                 />
-                Deleting...
-              </>
+                <T text={"Deleting..."} /></>
             ) : (
               "Delete Supplier"
             )}

@@ -1,7 +1,9 @@
+import { useT } from "../../i18n/LanguageContext";
 import React, { useState } from "react";
 import { Edit2, Trash2, Check, X } from "lucide-react";
 
 export default function AttributeItem({ item, onEdit, onDelete }) {
+  const t = useT();
   const [isEditing, setIsEditing] = useState(false);
   const [editValue, setEditValue] = useState(item.name);
 
@@ -28,13 +30,13 @@ export default function AttributeItem({ item, onEdit, onDelete }) {
           onKeyDown={(e) => e.key === "Enter" && handleSave()}
           style={styles.editInput}
         />
-        <button onClick={handleSave} style={styles.iconBtnSuccess} title="Save">
+        <button onClick={handleSave} style={styles.iconBtnSuccess} title={t("Save")}>
           <Check size={16} />
         </button>
         <button
           onClick={() => setIsEditing(false)}
           style={styles.iconBtnCancel}
-          title="Cancel"
+          title={t("Cancel")}
         >
           <X size={16} />
         </button>
@@ -48,14 +50,14 @@ export default function AttributeItem({ item, onEdit, onDelete }) {
         <button
           onClick={() => setIsEditing(true)}
           style={styles.iconBtn}
-          title="Edit"
+          title={t("Edit")}
         >
           <Edit2 size={14} />
         </button>
         <button
           onClick={() => onDelete(item.id)}
           style={styles.iconBtnDanger}
-          title="Delete"
+          title={t("Delete")}
         >
           <Trash2 size={14} />
         </button>

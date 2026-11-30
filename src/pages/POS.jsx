@@ -1,12 +1,46 @@
-import React, { useState, useEffect, useMemo } from "react";
+import { T, useT } from "../i18n/LanguageContext";
+import React, { useState, useEffect } from "react";
 import api from "../libs/api";
-import { Search, Package, AlertCircle } from "lucide-react";
+import { jwtDecode } from "jwt-decode";
+import { Search, Package, AlertCircle, Printer } from "lucide-react";
 import "../assets/common/POS.css";
 import CutomerInfoModal from "../components/sales/CustomerInfoModal";
 import Toast from "../components/common/Toast";
 import SkuScannerModal from "../components/sales/SkuScannerModal";
+import ReceiptModal from "../components/sales/ReceiptModal";
+
+// Preserve the currency displayed by the existing POS. Update centrally if needed.
+const CURRENCY_SYMBOL = "$";
+
+// Enabled for the verified Stage 2 Store A backend, which already saved a
+// partial-payment order. Recheck migrations before enabling elsewhere.
+const BACKEND_SUPPORTS_CREDIT_AND_PRICE_OVERRIDES = true;
+
+const toMinorUnits = (value) => {
+  const raw = String(value ?? "").trim();
+  if (!/^\d+(?:\.\d{0,2})?$/.test(raw)) return null;
+  const minor = Math.round(Number(raw) * 100);
+  return Number.isSafeInteger(minor) && minor >= 0 ? minor : null;
+};
+
+const priceString = (value) => {
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? n.toFixed(2) : "0.00";
+};
+
+// Used only to control the UI. The Django API is the authority for permissions.
+const canCurrentUserOverridePrice = () => {
+  try {
+    const token = localStorage.getItem("access");
+    return Boolean(token && jwtDecode(token).role === "ADMIN");
+  } catch {
+    return false;
+  }
+};
 
 export default function POS() {
+  const t = useT();
+  const canOverrideUnitPrice = canCurrentUserOverridePrice();
   const [toast, setToast] = useState({ message: "", type: "success" });
   const [variants, setVariants] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -31,8 +65,19 @@ export default function POS() {
 
   const [saleMode, setSaleMode] = useState("RETAIL");
   const [paymentMethod, setPaymentMethod] = useState("CARD");
+  const [paymentMode, setPaymentMode] = useState("FULL");
+  const [amountPaidInput, setAmountPaidInput] = useState("0");
+  const [paymentDueDate, setPaymentDueDate] = useState("");
+  const [paymentNotes, setPaymentNotes] = useState("");
   const [checkoutError, setCheckoutError] = useState(null);
   const [isCheckingOut, setIsCheckingOut] = useState(false);
+
+  // Store only the ID returned by a successful checkout. Re-fetch from Django
+  // when printing, so the receipt reflects server-validated prices/payments.
+  const [lastCompletedOrderId, setLastCompletedOrderId] = useState(null);
+  const [receiptOrder, setReceiptOrder] = useState(null);
+  const [isLoadingReceipt, setIsLoadingReceipt] = useState(false);
+  const [receiptError, setReceiptError] = useState("");
 
   const [isScannerOpen, setIsScannerOpen] = useState(false);
 
@@ -142,26 +187,35 @@ export default function POS() {
     quantity,
     saleMode: scannedSaleMode,
   }) => {
-    const selectedPrice = Number(
-      scannedSaleMode === "WHOLESALE"
-        ? variant.wholesale_price
-        : variant.retail_price,
+    const nextMode = scannedSaleMode === "WHOLESALE" ? "WHOLESALE" : "RETAIL";
+    const selectedPrice = priceString(
+      nextMode === "WHOLESALE" ? variant.wholesale_price : variant.retail_price,
     );
-
     const displayInfo = getCartDisplayInfo(variant);
+    const scannedQty = Math.max(1, Number(quantity) || 1);
 
     setCart((prev) => {
-      const existing = prev.find((item) => item.variant === variant.id);
+      // Respect negotiated prices already entered in the cart.
+      const repriced = prev.map((item) =>
+        item.price_overridden
+          ? item
+          : {
+              ...item,
+              price_at_sale: priceString(
+                nextMode === "WHOLESALE" ? item.wholesale_price : item.retail_price,
+              ),
+            },
+      );
+      const existing = repriced.find((item) => item.variant === variant.id);
       if (existing) {
-        return prev.map((item) =>
+        return repriced.map((item) =>
           item.variant === variant.id
-            ? { ...item, quantity: item.quantity + quantity }
+            ? { ...item, quantity: Number(item.quantity || 0) + scannedQty }
             : item,
         );
       }
-
       return [
-        ...prev,
+        ...repriced,
         {
           variant: variant.id,
           sku: variant.sku,
@@ -170,12 +224,12 @@ export default function POS() {
           retail_price: Number(variant.retail_price),
           wholesale_price: Number(variant.wholesale_price),
           price_at_sale: selectedPrice,
-          quantity,
+          price_overridden: false,
+          quantity: scannedQty,
         },
       ];
     });
-
-    setSaleMode(scannedSaleMode);
+    setSaleMode(nextMode);
     showToast(`${variant.product_name} added to cart.`, "success");
     setIsScannerOpen(false);
   };
@@ -201,10 +255,12 @@ export default function POS() {
           display_info: displayInfo,
           retail_price: Number(variant.retail_price),
           wholesale_price: Number(variant.wholesale_price),
-          price_at_sale:
+          price_at_sale: priceString(
             saleMode === "WHOLESALE"
-              ? Number(variant.wholesale_price)
-              : Number(variant.retail_price),
+              ? variant.wholesale_price
+              : variant.retail_price,
+          ),
+          price_overridden: false,
           quantity: 1,
         },
       ];
@@ -216,7 +272,7 @@ export default function POS() {
       prev
         .map((item) => {
           if (item.variant === variantId) {
-            const qty = item.quantity + delta;
+            const qty = (Number(item.quantity) || 0) + delta;
             return { ...item, quantity: qty > 0 ? qty : 0 };
           }
           return item;
@@ -255,42 +311,160 @@ export default function POS() {
     );
   };
 
+  const getStandardPrice = (item, mode = saleMode) =>
+    mode === "WHOLESALE" ? item.wholesale_price : item.retail_price;
+
+  const updateUnitPrice = (variantId, rawValue) => {
+    if (!canOverrideUnitPrice) return;
+    // Keep incomplete input visible while typing; checkout validation catches it.
+    if (!/^[0-9]*\.?[0-9]*$/.test(rawValue)) return;
+    setCart((prev) =>
+      prev.map((item) => {
+        if (item.variant !== variantId) return item;
+        const standardPrice = toMinorUnits(getStandardPrice(item));
+        const customPrice = toMinorUnits(rawValue);
+        return {
+          ...item,
+          price_at_sale: rawValue,
+          price_overridden: customPrice === null || customPrice !== standardPrice,
+        };
+      }),
+    );
+    setCheckoutError(null);
+  };
+
+  const restoreUnitPrice = (variantId) => {
+    if (!canOverrideUnitPrice) return;
+    setCart((prev) =>
+      prev.map((item) =>
+        item.variant === variantId
+          ? {
+              ...item,
+              price_at_sale: priceString(getStandardPrice(item)),
+              price_overridden: false,
+            }
+          : item,
+      ),
+    );
+    setCheckoutError(null);
+  };
+
   const totalItems = cart.reduce(
     (sum, item) => sum + (Number(item.quantity) || 0),
     0,
   );
-  const cartTotal = cart.reduce(
-    (sum, item) => sum + (Number(item.quantity) || 0) * item.price_at_sale,
+  const hasInvalidCartPrice = cart.some(
+    (item) =>
+      toMinorUnits(item.price_at_sale) === null ||
+      toMinorUnits(item.price_at_sale) <= 0,
+  );
+  const cartTotalMinor = cart.reduce(
+    (sum, item) =>
+      sum + (toMinorUnits(item.price_at_sale) || 0) * (Number(item.quantity) || 0),
     0,
   );
+  const cartTotal = cartTotalMinor / 100;
+  const paidMinor =
+    paymentMode === "FULL" ? cartTotalMinor : toMinorUnits(amountPaidInput);
+  const overpayment = paidMinor !== null && paidMinor > cartTotalMinor;
+  const balanceMinor =
+    paidMinor === null ? null : Math.max(cartTotalMinor - paidMinor, 0);
+  const paymentStatus =
+    paidMinor === null
+      ? "INVALID"
+      : balanceMinor === 0
+        ? "PAID"
+        : paidMinor === 0
+          ? "UNPAID"
+          : "PARTIALLY PAID";
+  const hasNegotiatedPrice = cart.some((item) => item.price_overridden);
+  const needsBackendChanges =
+    hasNegotiatedPrice || (balanceMinor !== null && balanceMinor > 0);
 
   const changeSaleMode = (nextSaleMode) => {
     if (nextSaleMode === saleMode) return;
-
     setCart((prev) =>
-      prev.map((item) => ({
-        ...item,
-        price_at_sale: Number(
-          nextSaleMode === "WHOLESALE"
-            ? item.wholesale_price
-            : item.retail_price,
-        ),
-      })),
+      prev.map((item) =>
+        item.price_overridden
+          ? item // Keep a manually negotiated price when toggling modes.
+          : {
+              ...item,
+              price_at_sale: priceString(getStandardPrice(item, nextSaleMode)),
+            },
+      ),
     );
     setSaleMode(nextSaleMode);
-    showToast(
-      `Cart prices changed to ${nextSaleMode.toLowerCase()} prices.`,
-      "success",
-    );
+    showToast(`Switched to ${nextSaleMode.toLowerCase()} pricing.`, "success");
+  };
+
+  const handleViewReceipt = async () => {
+    if (lastCompletedOrderId === null || isLoadingReceipt) return;
+    setIsLoadingReceipt(true);
+    setReceiptError("");
+
+    try {
+      const response = await api.get(`sales/orders/${encodeURIComponent(lastCompletedOrderId)}/`);
+      const savedOrder = response.data;
+
+      if (
+        !savedOrder ||
+        String(savedOrder.id) !== String(lastCompletedOrderId) ||
+        !Array.isArray(savedOrder.items) ||
+        savedOrder.items.length === 0 ||
+        savedOrder.total_amount == null ||
+        !savedOrder.payment_status
+      ) {
+        throw new Error("The saved order response is missing receipt details.");
+      }
+      setReceiptOrder(savedOrder);
+    } catch (error) {
+      console.error("Could not load the saved order receipt:", error.response?.status || error.message);
+      setReceiptError(
+        "The sale was saved, but the receipt could not be loaded. Open Order History to reprint it. Do not submit checkout again.",
+      );
+    } finally {
+      setIsLoadingReceipt(false);
+    }
   };
 
   const handleCheckout = async () => {
-    if (cart.length === 0) return;
+    if (cart.length === 0 || isCheckingOut) return;
     setCheckoutError(null);
-    setIsCheckingOut(true);
 
+    if (hasNegotiatedPrice && !canOverrideUnitPrice) {
+      setCheckoutError("Only a business Admin can override a POS unit price.");
+      return;
+    }
+    if (hasInvalidCartPrice) {
+      setCheckoutError("Enter a valid selling price greater than zero for every item.");
+      return;
+    }
+    if (cart.some((item) => !Number.isInteger(Number(item.quantity)) || Number(item.quantity) < 1)) {
+      setCheckoutError("Every cart item must have a whole-number quantity of at least one.");
+      return;
+    }
+    if (paidMinor === null || overpayment) {
+      setCheckoutError("Enter a valid amount paid between zero and the order total.");
+      return;
+    }
+    if (balanceMinor > 0 && !customerName.trim()) {
+      setCheckoutError("Customer name is required for an outstanding balance.");
+      return;
+    }
+    if (balanceMinor > 0 && !customerDetails.phone.trim() && !customerDetails.email.trim()) {
+      setCheckoutError("Add a customer phone number or email for payment follow-up.");
+      return;
+    }
+    if (needsBackendChanges && !BACKEND_SUPPORTS_CREDIT_AND_PRICE_OVERRIDES) {
+      setCheckoutError(
+        "Preview only: partial/unpaid sales and negotiated prices require the Django sales API update before checkout can be saved.",
+      );
+      return;
+    }
+
+    setIsCheckingOut(true);
     try {
-      await api.post("sales/orders/", {
+      const payload = {
         customer_name: customerName,
         customer_email: customerDetails.email,
         customer_phone: customerDetails.phone,
@@ -299,18 +473,51 @@ export default function POS() {
         payment_method: paymentMethod,
         items: cart.map((item) => ({
           variant: item.variant,
-          quantity: item.quantity,
-          price_at_sale: item.price_at_sale,
+          quantity: Number(item.quantity),
+          price_at_sale: priceString(item.price_at_sale),
         })),
-      });
+      };
 
+      // ONLY enable after the Django sales model/serializer/payment ledger
+      // explicitly accept and persist these values with server-side validation.
+      if (BACKEND_SUPPORTS_CREDIT_AND_PRICE_OVERRIDES) {
+        payload.amount_paid = (paidMinor / 100).toFixed(2);
+        payload.payment_due_date = balanceMinor > 0 ? paymentDueDate || null : null;
+        payload.payment_notes = paymentNotes.trim();
+      }
+
+      const response = await api.post("sales/orders/", payload);
+      const savedOrderId = response.data?.id;
+
+      // A confirmed POST is the only point at which a receipt becomes available.
+      // Missing receipt data is NOT a checkout failure and must not cause a
+      // duplicate sale when the cashier retries.
+      setLastCompletedOrderId(savedOrderId ?? null);
+      setReceiptOrder(null);
+      setReceiptError(
+        savedOrderId == null
+          ? "The sale was saved, but the server did not return an order number. Open Order History to print it; do not repeat checkout."
+          : "",
+      );
       showToast("Sale completed successfully!", "success");
       setCart([]);
       setCustomerName("");
       setCustomerDetails({ email: "", phone: "", address: "" });
       setPaymentMethod("CARD");
+      setPaymentMode("FULL");
+      setAmountPaidInput("0");
+      setPaymentDueDate("");
+      setPaymentNotes("");
     } catch (err) {
-      const backendError = err.response?.data?.[0] || "Checkout failed.";
+      const responseData = err.response?.data;
+      const backendError =
+        typeof responseData?.detail === "string"
+          ? responseData.detail
+          : typeof responseData?.message === "string"
+            ? responseData.message
+            : Array.isArray(responseData?.non_field_errors)
+              ? responseData.non_field_errors.join(" ")
+              : "Checkout failed. Review the server response.";
       setCheckoutError(backendError);
       showToast("Checkout failed. Please try again.", "error");
     } finally {
@@ -319,7 +526,7 @@ export default function POS() {
   };
 
   if (loading && variants.length === 0) {
-    return <div style={styles.loading}>Loading POS Terminal...</div>;
+    return <div style={styles.loading}><T text={"Loading POS Terminal..."} /></div>;
   }
 
   return (
@@ -328,10 +535,9 @@ export default function POS() {
       <div style={styles.productsPanel}>
         <div style={styles.header}>
           <div>
-            <h1 style={styles.title}>Point of Sale</h1>
+            <h1 style={styles.title}><T text={"Point of Sale"} /></h1>
             <p style={styles.subtitle}>
-              Select products to add to the {saleMode.toLowerCase()} cart
-            </p>
+              <T text={"Select products to add to the"} />{t(saleMode === "RETAIL" ? "Retail" : "Wholesale")} <T text={"cart"} /></p>
           </div>
           <div style={styles.headerActions}>
             <div style={styles.saleModeToggle}>
@@ -343,8 +549,7 @@ export default function POS() {
                   ...(saleMode === "RETAIL" ? styles.saleModeBtnActive : {}),
                 }}
               >
-                Retail
-              </button>
+                <T text={"Retail"} /></button>
               <button
                 type="button"
                 onClick={() => changeSaleMode("WHOLESALE")}
@@ -353,10 +558,9 @@ export default function POS() {
                   ...(saleMode === "WHOLESALE" ? styles.saleModeBtnActive : {}),
                 }}
               >
-                Wholesale
-              </button>
+                <T text={"Wholesale"} /></button>
             </div>
-            <div style={styles.summaryBadge}>{totalItems} Items in Cart</div>
+            <div style={styles.summaryBadge}>{totalItems} <T text={" Items in Cart"} /></div>
           </div>
         </div>
 
@@ -365,7 +569,7 @@ export default function POS() {
             <Search size={18} color="#64748b" style={{ marginLeft: "12px" }} />
             <input
               type="text"
-              placeholder="Search SKU, product, color, or size..."
+              placeholder={t("Search SKU, product, color, or size...")}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               onKeyDown={handleKeyDown}
@@ -377,16 +581,14 @@ export default function POS() {
               onClick={executeSearch}
               style={styles.searchActionBtn}
             >
-              Search
-            </button>
+              <T text={"Search"} /></button>
           </div>
           <button
             type="button"
             onClick={() => setIsScannerOpen(true)}
             style={styles.scanBtn}
           >
-            Scan barcode
-          </button>
+            <T text={"Scan barcode"} /></button>
         </div>
 
         <div
@@ -407,10 +609,9 @@ export default function POS() {
                 color="#cbd5e1"
                 style={{ marginBottom: "16px" }}
               />
-              <h3 style={styles.emptyStateTitle}>No products found</h3>
+              <h3 style={styles.emptyStateTitle}><T text={"No products found"} /></h3>
               <p style={styles.emptyStateText}>
-                Try adjusting your search or scan a different barcode.
-              </p>
+                <T text={"Try adjusting your search or scan a different barcode."} /></p>
             </div>
           ) : (
             <div style={styles.productGrid}>
@@ -423,8 +624,7 @@ export default function POS() {
                     color: "#64748b",
                   }}
                 >
-                  No variants available.
-                </div>
+                  <T text={"No variants available."} /></div>
               ) : (
                 variants.map((v) => {
                   const stockLevel = v.stock || 0;
@@ -475,12 +675,10 @@ export default function POS() {
                         >
                           {stockLevel > 0 ? (
                             <>
-                              <Package size={14} /> {stockLevel} in stock
-                            </>
+                              <Package size={14} /> {stockLevel} <T text={"in stock"} /></>
                           ) : (
                             <>
-                              <AlertCircle size={14} /> Out of stock
-                            </>
+                              <AlertCircle size={14} /> <T text={"Out of stock"} /></>
                           )}
                         </div>
                       </div>
@@ -500,9 +698,8 @@ export default function POS() {
               disabled={!hasPrev || loading}
               onClick={() => setCurrentPage((prev) => prev - 1)}
             >
-              &larr; Previous
-            </button>
-            <span style={styles.pageIndicator}>Page {currentPage}</span>
+              <T text={"← Previous"} /></button>
+            <span style={styles.pageIndicator}><T text={"Page "} />{currentPage}</span>
             <button
               style={{
                 ...styles.pageBtn,
@@ -511,8 +708,7 @@ export default function POS() {
               disabled={!hasNext || loading}
               onClick={() => setCurrentPage((prev) => prev + 1)}
             >
-              Next &rarr;
-            </button>
+              <T text={"Next →"} /></button>
           </div>
         </div>
       </div>
@@ -520,52 +716,77 @@ export default function POS() {
       {/* CART PANEL */}
       <div style={styles.cartPanel}>
         <h2 style={styles.cartTitle}>
-          Current Order{" "}
+          <T text={"Current Order"} />{" "}
           <strong style={styles.saleModeLabel}>
-            ({saleMode === "WHOLESALE" ? "Wholesale" : "Retail"})
+            ({t(saleMode === "WHOLESALE" ? "Wholesale" : "Retail")})
           </strong>
         </h2>
         <div style={styles.cartItems}>
           {cart.length === 0 ? (
-            <div style={styles.emptyCart}>Cart is empty</div>
+            <div style={styles.emptyCart}><T text={"Cart is empty"} /></div>
           ) : (
             cart.map((item) => (
               <div key={item.variant} style={styles.cartItem}>
-                <div style={{ flex: 1, paddingRight: "10px" }}>
-                  <div style={styles.cartName}>{item.name}</div>
-                  <div style={styles.cartSku}>{item.sku}</div>
-                  <div style={{ fontSize: "12px", color: "#94a3b8" }}>
-                    {item.display_info}
+                <div style={styles.cartItemTop}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={styles.cartName}>{item.name}</div>
+                    <div style={styles.cartSku}>{item.sku}</div>
+                    <div style={{ fontSize: "12px", color: "#94a3b8" }}>
+                      {item.display_info}
+                    </div>
                   </div>
-                  <div style={styles.cartUnitPrice}>
-                    {saleMode === "WHOLESALE" ? "Wholesale" : "Retail"} · $
-                    {formatPrice(item.price_at_sale)} each
+                  <div style={styles.qtyBox}>
+                    <button type="button" style={styles.qtyBtn}
+                      onClick={() => updateQuantity(item.variant, -1)}>−</button>
+                    <input
+                      aria-label={`Quantity for ${item.name}`}
+                      inputMode="numeric"
+                      type="text"
+                      style={styles.qtyInput}
+                      value={item.quantity}
+                      onChange={(e) => handleQuantityChange(item.variant, e.target.value)}
+                      onBlur={handleQuantityBlur}
+                    />
+                    <button type="button" style={styles.qtyBtn}
+                      onClick={() => updateQuantity(item.variant, 1)}>+</button>
                   </div>
                 </div>
-
-                {/* NEW EDITABLE QUANTITY BOX */}
-                <div style={styles.qtyBox}>
-                  <button
-                    style={styles.qtyBtn}
-                    onClick={() => updateQuantity(item.variant, -1)}
-                  >
-                    −
-                  </button>
-                  <input
-                    type="text"
-                    style={styles.qtyInput}
-                    value={item.quantity}
-                    onChange={(e) =>
-                      handleQuantityChange(item.variant, e.target.value)
-                    }
-                    onBlur={handleQuantityBlur}
-                  />
-                  <button
-                    style={styles.qtyBtn}
-                    onClick={() => updateQuantity(item.variant, 1)}
-                  >
-                    +
-                  </button>
+                <div style={styles.priceEditor}>
+                  <div style={styles.priceMetaRow}>
+                    <span><T text={"Standard "} />{t(saleMode === "RETAIL" ? "Retail" : "Wholesale")} <T text={" price: "} />{CURRENCY_SYMBOL}{formatPrice(getStandardPrice(item))}</span>
+                    <strong><T text={"Line total: "} />{CURRENCY_SYMBOL}{formatPrice((toMinorUnits(item.price_at_sale) || 0) * (Number(item.quantity) || 0) / 100)}</strong>
+                  </div>
+                  <label htmlFor={`selling-price-${item.variant}`} style={styles.smallLabel}>
+                    <T text={"Actual selling price / unit"} /></label>
+                  <div style={styles.priceEditRow}>
+                    <span style={styles.currencyPrefix}>{CURRENCY_SYMBOL}</span>
+                    <input
+                      id={`selling-price-${item.variant}`}
+                      aria-label={`Selling price per unit for ${item.name}`}
+                      type="text"
+                      inputMode="decimal"
+                      value={item.price_at_sale}
+                      onChange={(e) => updateUnitPrice(item.variant, e.target.value)}
+                      disabled={!canOverrideUnitPrice}
+                      title={!canOverrideUnitPrice ? "Only business Admin users can change selling prices" : "Change negotiated selling price"}
+                      style={{
+                        ...styles.priceEditInput,
+                        background: canOverrideUnitPrice ? "#fff" : "#f1f5f9",
+                        cursor: canOverrideUnitPrice ? "text" : "not-allowed",
+                      }}
+                    />
+                    <button type="button" style={styles.restoreBtn}
+                      disabled={!canOverrideUnitPrice || !item.price_overridden}
+                      onClick={() => restoreUnitPrice(item.variant)}>
+                      <T text={"Restore"} /></button>
+                  </div>
+                  {!canOverrideUnitPrice ? (
+                    <span style={styles.helpText}><T text={"Selling prices can only be changed by a business Admin."} /></span>
+                  ) : toMinorUnits(item.price_at_sale) === null || toMinorUnits(item.price_at_sale) <= 0 ? (
+                    <span style={styles.fieldError}><T text={"Enter a valid price greater than zero (max 2 decimals)."} /></span>
+                  ) : item.price_overridden ? (
+                    <span style={styles.adjustedHint}><T text={"Negotiated price — the backend verifies your Admin role at checkout."} /></span>
+                  ) : null}
                 </div>
               </div>
             ))
@@ -574,54 +795,140 @@ export default function POS() {
 
         <div style={styles.checkout}>
           <div style={styles.totalRow}>
-            <span>Total</span>
-            <span style={{ color: "#2563eb" }}>${formatPrice(cartTotal)}</span>
+            <span><T text={"Order total"} /></span>
+            <span style={{ color: "#2563eb" }}>{CURRENCY_SYMBOL}{formatPrice(cartTotal)}</span>
           </div>
 
           <div style={{ display: "flex", gap: "8px", marginBottom: "12px" }}>
             <input
+              aria-label={t("Customer name")}
               value={customerName}
               onChange={(e) => setCustomerName(e.target.value)}
-              placeholder="Customer Name (Optional)"
-              style={{ ...styles.input, marginBottom: 0, flex: 1 }}
+              placeholder={t("Customer Name (Optional for fully paid orders)")}
+              style={{ ...styles.input, marginBottom: 0, flex: 1, minWidth: 0 }}
             />
-            <button
+            <button type="button"
               onClick={() => setIsCustomerModalOpen(true)}
-              style={{
-                background: "#eff6ff",
-                color: "#2563eb",
-                border: "1px solid #bfdbfe",
-                padding: "0 16px",
-                borderRadius: "10px",
-                fontWeight: "600",
-                cursor: "pointer",
-                whiteSpace: "nowrap",
-              }}
-            >
-              + Details
-            </button>
+              style={styles.customerDetailsBtn}>
+              <T text={"+ Details"} /></button>
           </div>
+
+          <label htmlFor="pos-payment-method" style={styles.smallLabel}><T text={"Payment method"} /></label>
           <select
+            id="pos-payment-method"
             value={paymentMethod}
             onChange={(e) => setPaymentMethod(e.target.value)}
             style={styles.input}
           >
-            <option value="CARD">Card</option>
-            <option value="CASH">Cash</option>
+            <option value="CARD"><T text={"Card"} /></option>
+            <option value="CASH"><T text={"Cash"} /></option>
           </select>
 
-          {checkoutError && <div style={styles.error}>{checkoutError}</div>}
+          <div style={styles.paymentPanel}>
+            <div style={styles.paymentPanelHeader}><T text={"Customer payment"} /></div>
+            <label style={styles.checkboxLabel}>
+              <input type="checkbox" checked={paymentMode === "FULL"}
+                onChange={(e) => {
+                  setPaymentMode(e.target.checked ? "FULL" : "CUSTOM");
+                  setAmountPaidInput("0");
+                  setCheckoutError(null);
+                }} />
+              <T text={"Pay full order amount"} /></label>
+            <label htmlFor="pos-amount-paid" style={styles.smallLabel}><T text={"Amount paid now"} /></label>
+            <div style={styles.moneyInputRow}>
+              <span style={styles.currencyPrefix}>{CURRENCY_SYMBOL}</span>
+              <input
+                id="pos-amount-paid"
+                type="text"
+                inputMode="decimal"
+                disabled={paymentMode === "FULL" || cart.length === 0}
+                value={paymentMode === "FULL" ? priceString(cartTotal) : amountPaidInput}
+                onChange={(e) => {
+                  if (/^[0-9]*\.?[0-9]*$/.test(e.target.value)) {
+                    setAmountPaidInput(e.target.value);
+                    setCheckoutError(null);
+                  }
+                }}
+                style={styles.moneyInput}
+              />
+            </div>
+            {(paidMinor === null || overpayment) && paymentMode === "CUSTOM" && (
+              <span style={styles.fieldError}><T text={"Enter an amount from 0 to the total (max 2 decimal places)."} /></span>
+            )}
+            <div style={styles.paymentSummaryRow}>
+              <span><T text={"Remaining balance"} /></span>
+              <strong style={{color: balanceMinor > 0 ? "#b91c1c" : "#166534"}}>
+                {balanceMinor === null ? "—" : `${CURRENCY_SYMBOL}${formatPrice(balanceMinor / 100)}`}
+              </strong>
+            </div>
+            <div style={styles.paymentSummaryRow}>
+              <span><T text={"Payment status"} /></span>
+              <strong style={{color: paymentStatus === "PAID" ? "#166534" : "#b91c1c"}}>
+                {t(paymentStatus)}
+              </strong>
+            </div>
+            {balanceMinor > 0 && (
+              <>
+                <label htmlFor="pos-payment-due" style={styles.smallLabel}><T text={"Payment due date (optional)"} /></label>
+                <input id="pos-payment-due" type="date" value={paymentDueDate}
+                  onChange={(e) => setPaymentDueDate(e.target.value)} style={styles.input} />
+                <label htmlFor="pos-payment-notes" style={styles.smallLabel}><T text={"Payment / follow-up notes (optional)"} /></label>
+                <textarea id="pos-payment-notes" rows={2}
+                  placeholder={t("Agreed remaining payment date, remarks...")}
+                  value={paymentNotes}
+                  onChange={(e) => setPaymentNotes(e.target.value)}
+                  style={{ ...styles.input, resize: "vertical" }} />
+                <div style={styles.helpText}><T text={"For balances due, enter a customer name and contact email or phone through + Details."} /></div>
+              </>
+            )}
+          </div>
+
+          {needsBackendChanges && !BACKEND_SUPPORTS_CREDIT_AND_PRICE_OVERRIDES && (
+            <div style={styles.previewNotice} role="status">
+              <T text={"Preview only: negotiated prices and unpaid/partially paid orders cannot be saved until the Django sales API is updated."} /></div>
+          )}
+          {checkoutError && <div style={styles.error} role="alert">{checkoutError}</div>}
 
           <button
-            disabled={cart.length === 0 || isCheckingOut}
+            type="button"
+            disabled={cart.length === 0 || isCheckingOut ||
+              hasInvalidCartPrice || paidMinor === null || overpayment ||
+              (needsBackendChanges && !BACKEND_SUPPORTS_CREDIT_AND_PRICE_OVERRIDES)}
             onClick={handleCheckout}
             style={{
               ...styles.checkoutBtn,
-              opacity: cart.length === 0 ? 0.6 : 1,
+              opacity: cart.length === 0 || isCheckingOut ||
+                hasInvalidCartPrice || paidMinor === null || overpayment ||
+                (needsBackendChanges && !BACKEND_SUPPORTS_CREDIT_AND_PRICE_OVERRIDES) ? 0.6 : 1,
             }}
           >
-            {isCheckingOut ? "Processing..." : "Complete Checkout"}
+            {t(isCheckingOut ? "Processing..." : "Complete Checkout")}
           </button>
+
+          {lastCompletedOrderId !== null && (
+            <div style={styles.receiptSuccess} role="status">
+              <div style={styles.receiptSuccessHeading}>
+                <span><T text={"Sale saved · Order #"} />{String(lastCompletedOrderId).padStart(6, "0")}</span>
+              </div>
+              <p style={styles.receiptSuccessText}>
+                <T text={"Print or reprint the receipt for the last completed checkout."} /></p>
+              <button
+                type="button"
+                onClick={handleViewReceipt}
+                disabled={isLoadingReceipt || isCheckingOut}
+                style={{
+                  ...styles.printReceiptBtn,
+                  opacity: isLoadingReceipt || isCheckingOut ? 0.6 : 1,
+                }}
+              >
+                <Printer size={17} />
+                {t(isLoadingReceipt ? "Loading saved receipt..." : "Print Receipt")}
+              </button>
+            </div>
+          )}
+          {receiptError && (
+            <div style={styles.receiptError} role="alert">{receiptError}</div>
+          )}
         </div>
       </div>
 
@@ -649,11 +956,57 @@ export default function POS() {
         onClose={() => setIsScannerOpen(false)}
         onAddToCart={addScannedItemToCart}
       />
+      <ReceiptModal
+        order={receiptOrder}
+        onClose={() => setReceiptOrder(null)}
+      />
     </div>
   );
 }
 
 const styles = {
+  receiptSuccess: {
+    marginTop: "14px",
+    padding: "14px",
+    borderRadius: "12px",
+    border: "1px solid #bbf7d0",
+    background: "#f0fdf4",
+  },
+  receiptSuccessHeading: {
+    color: "#166534",
+    fontSize: "14px",
+    fontWeight: 800,
+  },
+  receiptSuccessText: {
+    margin: "6px 0 12px",
+    color: "#475569",
+    fontSize: "12px",
+    lineHeight: 1.5,
+  },
+  printReceiptBtn: {
+    display: "flex",
+    gap: "8px",
+    justifyContent: "center",
+    alignItems: "center",
+    width: "100%",
+    border: "none",
+    borderRadius: "9px",
+    background: "#1d4ed8",
+    color: "#fff",
+    fontWeight: 700,
+    fontSize: "14px",
+    padding: "12px",
+    cursor: "pointer",
+  },
+  receiptError: {
+    marginTop: "10px",
+    color: "#9a3412",
+    background: "#fff7ed",
+    border: "1px solid #fed7aa",
+    borderRadius: "9px",
+    padding: "10px 12px",
+    fontSize: "12px",
+  },
   page: {
     display: "flex",
     flexWrap: "wrap",
@@ -910,11 +1263,53 @@ const styles = {
   },
   cartItem: {
     display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
+    flexDirection: "column",
+    alignItems: "stretch",
     padding: "16px 0",
     borderBottom: "1px solid #f1f5f9",
   },
+  cartItemTop: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "12px",
+    flexWrap: "wrap",
+  },
+  priceEditor: {
+    marginTop: "10px",
+    background: "#f8fafc",
+    border: "1px solid #e2e8f0",
+    borderRadius: "10px",
+    padding: "10px",
+  },
+  priceMetaRow: {
+    display: "flex",
+    justifyContent: "space-between",
+    gap: "8px",
+    flexWrap: "wrap",
+    color: "#64748b",
+    fontSize: "12px",
+    marginBottom: "8px",
+  },
+  smallLabel: {
+    fontSize: "13px",
+    fontWeight: 600,
+    color: "#475569",
+    display: "block",
+    marginBottom: "6px",
+  },
+  priceEditRow: { display: "flex", alignItems: "center", gap: "8px" },
+  currencyPrefix: { color: "#64748b", fontWeight: 700, fontSize: "13px" },
+  priceEditInput: {
+    minWidth: 0, flex: 1, padding: "10px", borderRadius: "8px",
+    border: "1px solid #cbd5e1", background: "#fff", fontSize: "14px", color: "#000"
+  },
+  restoreBtn: {
+    border: "1px solid #bfdbfe", color: "#2563eb", background: "#eff6ff",
+    borderRadius: "8px", padding: "10px", cursor: "pointer", fontWeight: 600,
+  },
+  fieldError: { fontSize: "12px", color: "#dc2626", display: "block", marginTop: "6px" },
+  adjustedHint: { fontSize: "12px", color: "#854d0e", display: "block", marginTop: "6px" },
   cartSku: {
     fontWeight: "700",
     color: "#0f172a",
@@ -950,6 +1345,35 @@ const styles = {
     outline: "none",
     background: "#fff",
     boxShadow: "inset 0 1px 2px rgba(0, 0, 0, 0.05)",
+  },
+  customerDetailsBtn: {
+    background: "#eff6ff", color: "#2563eb", border: "1px solid #bfdbfe",
+    padding: "0 16px", borderRadius: "10px", fontWeight: 600,
+    cursor: "pointer", whiteSpace: "nowrap",
+  },
+  paymentPanel: {
+    padding: "14px", background: "#f8fafc", border: "1px solid #e2e8f0",
+    borderRadius: "12px", marginBottom: "14px",
+  },
+  paymentPanelHeader: { fontWeight: 800, fontSize: "15px", marginBottom: "12px", color: "#0f172a" },
+  checkboxLabel: {
+    display: "flex", alignItems: "center", gap: "8px", marginBottom: "12px",
+    fontSize: "13px", fontWeight: 600, color: "#334155", cursor: "pointer",
+  },
+  moneyInputRow: { display: "flex", alignItems: "center", gap: "8px", marginBottom: "12px" },
+  moneyInput: {
+    flex: 1, minWidth: 0, padding: "12px", border: "1px solid #cbd5e1",
+    borderRadius: "8px", fontSize: "15px", boxSizing: "border-box",
+  },
+  paymentSummaryRow: {
+    display: "flex", alignItems: "center", justifyContent: "space-between",
+    gap: "8px", marginBottom: "10px", fontSize: "14px", color: "#475569",
+  },
+  helpText: { color: "#64748b", fontSize: "12px", lineHeight: 1.5 },
+  previewNotice: {
+    background: "#fffbeb", color: "#92400e", padding: "12px", borderRadius: "10px",
+    marginBottom: "14px", fontSize: "13px", border: "1px solid #fde68a",
+    lineHeight: 1.5,
   },
   checkout: { marginTop: "24px", paddingTop: "24px" },
   totalRow: {

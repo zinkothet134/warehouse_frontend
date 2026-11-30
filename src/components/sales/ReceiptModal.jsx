@@ -1,7 +1,42 @@
-import React, { useEffect } from "react";
+import { T, useT } from "../../i18n/LanguageContext";
+import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { X, Printer, Receipt } from "lucide-react";
 
+// Fixed printed name for this business, independent of UI language.
+const SHOP_NAME = "ကိုသက်+မခိုင်";
+const SHOP_DESCRIPTION = "ဖိနပ်လက်ကားဆိုင်";
+const PAPER_STORAGE_KEY = "footwear_pos_receipt_paper_mm";
+const CURRENCY_LABEL = "MMK";
+
+const formatAmount = (value) =>
+  Number(value || 0).toLocaleString("en-US", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  });
+const formatMoney = (value) => `${formatAmount(value)} ${CURRENCY_LABEL}`;
+
 export default function ReceiptModal({ order, onClose }) {
+  const t = useT();
+  // Xprinter mini models vary: default to 58 mm, with an 80 mm option.
+  const [paperSize, setPaperSize] = useState(() => {
+    try {
+      return localStorage.getItem(PAPER_STORAGE_KEY) === "80" ? "80" : "58";
+    } catch {
+      return "58";
+    }
+  });
+  const is58mm = paperSize === "58";
+  const paperWidth = is58mm ? 58 : 80;
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(PAPER_STORAGE_KEY, paperSize);
+    } catch {
+      // Preferences still work for this session when storage is unavailable.
+    }
+  }, [paperSize]);
+
   // Close on Escape key
   useEffect(() => {
     const handleEsc = (e) => {
@@ -18,74 +53,172 @@ export default function ReceiptModal({ order, onClose }) {
     window.print();
   };
 
-  return (
-    <div style={styles.overlay} onClick={onClose}>
-      <div style={styles.modalWrapper} onClick={(e) => e.stopPropagation()}>
+  // A body-level portal isolates receipt printing from the POS layout/sidebar.
+  return createPortal(
+    <div className="pos-receipt-overlay" style={styles.overlay} onClick={onClose}>
+      <style>{`
+        /* The printer driver must also use the matching 58/80-mm paper size. */
+        @page { size: auto; margin: 0; }
+        @media print {
+          html, body { margin: 0 !important; padding: 0 !important; background: white !important; }
+          body > *:not(.pos-receipt-overlay) { display: none !important; }
+          .pos-receipt-overlay {
+            display: block !important;
+            position: static !important;
+            width: ${paperWidth}mm !important;
+            min-width: ${paperWidth}mm !important;
+            height: auto !important;
+            background: white !important;
+            backdrop-filter: none !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            overflow: visible !important;
+          }
+          .pos-receipt-modal {
+            display: block !important;
+            width: ${paperWidth}mm !important;
+            min-width: ${paperWidth}mm !important;
+            max-width: none !important;
+            max-height: none !important;
+            overflow: visible !important;
+            margin: 0 !important;
+            padding: 0 !important;
+          }
+          .pos-receipt-actions { display: none !important; }
+          .pos-receipt-paper {
+            display: block !important;
+            width: ${paperWidth}mm !important;
+            max-width: none !important;
+            min-width: 0 !important;
+            box-sizing: border-box !important;
+            box-shadow: none !important;
+            border: 0 !important;
+            border-radius: 0 !important;
+            padding: ${is58mm ? "3mm 5mm" : "3mm 4mm"} !important;
+            margin: 0 !important;
+            max-height: none !important;
+            height: auto !important;
+            overflow: visible !important;
+            font-family: -apple-system, BlinkMacSystemFont, "Noto Sans Myanmar", "Myanmar Sangam MN", "Padauk", "Pyidaungsu", sans-serif !important;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+          }
+          .pos-receipt-paper, .pos-receipt-paper * {
+            color: #000 !important;
+            text-shadow: none !important;
+            overflow-wrap: anywhere;
+          }
+          .pos-receipt-paper table { table-layout: fixed !important; }
+          .pos-receipt-paper th, .pos-receipt-paper td { overflow-wrap: anywhere; }
+          .pos-receipt-paper tr { break-inside: avoid; page-break-inside: avoid; }
+          .pos-receipt-paper .receipt-divider { border-bottom-color: #000 !important; }
+        }
+      `}</style>
+      <div className="pos-receipt-modal" style={styles.modalWrapper} onClick={(e) => e.stopPropagation()}>
         {/* ACTION BUTTONS (Hidden during print) */}
-        <div style={styles.actionHeader} className="no-print">
+        <div style={styles.actionHeader} className="no-print pos-receipt-actions">
+          <label style={styles.paperControl}>
+            <span>{t("Paper size")}</span>
+            <select
+              value={paperSize}
+              onChange={(event) => setPaperSize(event.target.value)}
+              style={styles.paperSelect}
+              aria-label={t("Paper size")}
+            >
+              <option value="58">58 mm (mini)</option>
+              <option value="80">80 mm</option>
+            </select>
+          </label>
           <button onClick={handlePrint} style={styles.printBtn}>
-            <Printer size={16} /> Print
-          </button>
+            <Printer size={16} /> <T text={"Print"} /></button>
           <button onClick={onClose} style={styles.closeBtn}>
             <X size={20} color="#64748b" />
           </button>
         </div>
 
         {/* RECEIPT PAPER */}
-        <div style={styles.receiptPaper} className="print-area">
+        <div
+          style={{
+            ...styles.receiptPaper,
+            width: `${paperWidth}mm`,
+            padding: is58mm ? "3mm 5mm" : "3mm 4mm",
+          }}
+          className="print-area pos-receipt-paper"
+        >
           {/* Header */}
           <div style={styles.receiptHeader}>
-            <div style={styles.logoWrapper}>
-              <Receipt size={32} color="#0f172a" />
+            <div style={{ ...styles.logoWrapper, marginBottom: "2mm" }}>
+              <Receipt size={is58mm ? 21 : 26} color="#000" aria-hidden="true" />
             </div>
-            <h2 style={styles.storeName}>CHUE FAMILY BUSINESS</h2>
-            <p style={styles.storeDetails}>
-              Pyigyidagon Tsp, 53 Street, 128X129 Street
+ {/* Shop Name - Myanmar Unicode */}
+            <h2
+              style={{
+                ...styles.storeName,
+                fontSize: is58mm ? "15px" : "18px",
+              }}
+              lang="my"
+            >
+              ကိုသက်+မခိုင်
+            </h2>
+
+            <p
+              style={styles.storeDescription}
+              lang="my"
+            >
+              ဖိနပ်လက်ကားဆိုင်
             </p>
-            <p style={styles.storeDetails}>MDY, MMR</p>
+
+            {/* Shop Address */}
+            <p style={styles.storeDetails}>
+              <T text={"Pyigyidagon Tsp, 53 Street, 128X129 Street"} />
+            </p>
+
+            <p style={styles.storeDetails}>
+              <T text={"MDY, MMR"} />
+            </p>
           </div>
 
-          <div style={styles.divider}></div>
+          <div style={styles.divider} className="receipt-divider" />
 
           {/* Meta Info */}
-          <div style={styles.metaInfo}>
+          <div style={{ ...styles.metaInfo, fontSize: is58mm ? "10px" : "12px" }}>
             <div style={styles.metaRow}>
-              <span>Order #:</span>
-              <strong>REC-{order.id.toString().padStart(6, "0")}</strong>
+              <span><T text={"Order #:"} /></span>
+              <strong><T text={"REC-"} />{order.id.toString().padStart(6, "0")}</strong>
             </div>
             <div style={styles.metaRow}>
-              <span>Date:</span>
-              <span>{new Date(order.created_at).toLocaleString()}</span>
+              <span><T text={"Date:"} /></span>
+              <span style={styles.metaValue}>{order.created_at ? new Date(order.created_at).toLocaleString() : "—"}</span>
             </div>
             <div style={styles.metaRow}>
-              <span>Customer:</span>
-              <span>{order.customer_name || "Walk-in Customer"}</span>
+              <span><T text={"Customer:"} /></span>
+              <span style={styles.metaValue}>{order.customer_name || t("Walk-in Customer")}</span>
             </div>
             <div style={styles.metaRow}>
-              <span>Payment:</span>
-              <span>{order.payment_method}</span>
+              <span><T text={"Payment:"} /></span>
+              <span style={styles.metaValue}>{t(order.payment_method)}</span>
             </div>
             <div style={styles.metaRow}>
-              <span>Status:</span>
+              <span><T text={"Status:"} /></span>
               <strong
                 style={{
                   color: order.status === "VOID" ? "#dc2626" : "#16a34a",
                 }}
               >
-                {order.status || "COMPLETED"}
+                {t(order.status || "COMPLETED")}
               </strong>
             </div>
           </div>
 
-          <div style={styles.divider}></div>
+          <div style={styles.divider} className="receipt-divider" />
 
           {/* Items Table */}
-          <table style={styles.itemsTable}>
+          <table style={{ ...styles.itemsTable, fontSize: is58mm ? "10px" : "12px" }}>
             <thead>
               <tr>
-                <th style={{ ...styles.th, textAlign: "left" }}>Item</th>
-                <th style={{ ...styles.th, textAlign: "center" }}>Qty</th>
-                <th style={{ ...styles.th, textAlign: "right" }}>Total</th>
+                <th style={{ ...styles.th, width: "50%", textAlign: "left" }}><T text={"Item"} /></th>
+                <th style={{ ...styles.th, width: "13%", textAlign: "center" }}><T text={"Qty"} /></th>
+                <th style={{ ...styles.th, width: "37%", textAlign: "right" }}><T text={"Total"} /> (MMK)</th>
               </tr>
             </thead>
             <tbody>
@@ -101,24 +234,24 @@ export default function ReceiptModal({ order, onClose }) {
                       {/* 2. Show the SKU right below it */}
                       <div
                         style={{
-                          fontSize: "12px",
-                          color: "#64748b",
+                          fontSize: is58mm ? "9px" : "10px",
+                          color: "#334155",
                           marginBottom: "2px",
                         }}
                       >
-                        SKU: {item.sku || "N/A"}
+                        {/* <T text={"SKU:"} />{item.sku || "N/A"} */}
                       </div>
 
                       {/* 3. Show the individual price */}
-                      <div style={styles.itemPrice}>
-                        @ ${Number(item.price_at_sale).toFixed(2)}
+                      <div style={{ ...styles.itemPrice, fontSize: is58mm ? "9px" : "10px" }}>
+                        @ {formatAmount(item.price_at_sale)}
                       </div>
                     </td>
                     <td style={{ ...styles.td, textAlign: "center" }}>
                       {item.quantity}
                     </td>
                     <td style={{ ...styles.td, textAlign: "right" }}>
-                      ${(item.quantity * item.price_at_sale).toFixed(2)}
+                      {formatAmount(Number(item.quantity) * Number(item.price_at_sale))}
                     </td>
                   </tr>
                 ))
@@ -133,37 +266,65 @@ export default function ReceiptModal({ order, onClose }) {
                       padding: "20px 0",
                     }}
                   >
-                    No items found for this order.
-                  </td>
+                    <T text={"No items found for this order."} /></td>
                 </tr>
               )}
             </tbody>
           </table>
 
-          <div style={styles.divider}></div>
+          <div style={styles.divider} className="receipt-divider" />
 
           {/* Totals */}
           <div style={styles.totalsArea}>
-            <div style={styles.totalRow}>
-              <span>Total Amount</span>
-              <span style={styles.grandTotal}>
-                ${Number(order.total_amount).toFixed(2)}
+            <div style={{ ...styles.totalRow, fontSize: is58mm ? "11px" : "13px" }}>
+              <span><T text={"Total Amount"} /></span>
+              <span style={{ ...styles.grandTotal, fontSize: is58mm ? "13px" : "17px" }}>
+                {formatMoney(order.total_amount)}
               </span>
             </div>
           </div>
 
-          <div style={styles.divider}></div>
+          {order.payment_status && (
+            <>
+              <div style={{ ...styles.totalsArea, fontSize: is58mm ? "10px" : "12px" }}>
+                <div style={{ ...styles.totalRow, fontSize: is58mm ? "10px" : "12px" }}>
+                  <span><T text={"Payment Status"} /></span>
+                  <span>{t(order.payment_status === "PARTIAL" ? "Partially Paid" : order.payment_status)}</span>
+                </div>
+                {order.payment_status !== "UNVERIFIED" && (
+                  <>
+                    <div style={{ ...styles.totalRow, fontSize: is58mm ? "10px" : "12px" }}>
+                      <span><T text={"Amount Received"} /></span>
+                      <span>{formatMoney(order.amount_paid)}</span>
+                    </div>
+                    <div style={{ ...styles.totalRow, fontSize: is58mm ? "10px" : "12px" }}>
+                      <span><T text={"Balance Due"} /></span>
+                      <strong>{formatMoney(order.balance_due)}</strong>
+                    </div>
+                  </>
+                )}
+                {order.payment_due_date && (
+                  <div style={{ ...styles.totalRow, fontSize: is58mm ? "10px" : "12px" }}>
+                    <span><T text={"Payment Due"} /></span>
+                    <span>{order.payment_due_date}</span>
+                  </div>
+                )}
+              </div>
+              <div style={styles.divider} className="receipt-divider" />
+            </>
+          )}
 
           {/* Footer */}
           <div style={styles.footer}>
-            <p>Thank you for shopping with us!</p>
-            <p style={styles.barcode}>
-              *{order.id.toString().padStart(8, "0")}*
+            <p><T text={"Thank you for shopping with us!"} /></p>
+            <p style={styles.receiptReference}>
+              {t("Order #:")} {String(order.id).padStart(6, "0")}
             </p>
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -182,6 +343,7 @@ const styles = {
   modalWrapper: {
     width: "100%",
     maxWidth: "420px",
+    alignItems: "center",
     display: "flex",
     flexDirection: "column",
     gap: "12px",
@@ -189,12 +351,31 @@ const styles = {
   },
   actionHeader: {
     display: "flex",
-    justifyContent: "space-between",
+    justifyContent: "center",
+    flexWrap: "wrap",
+    gap: "8px",
+    width: "100%",
+    boxSizing: "border-box",
     alignItems: "center",
     background: "#fff",
-    padding: "12px 16px",
+    padding: "12px 10px",
     borderRadius: "12px",
     boxShadow: "0 4px 6px -1px rgba(0,0,0,0.1)",
+  },
+  paperControl: {
+    display: "flex",
+    alignItems: "center",
+    gap: "6px",
+    fontSize: "12px",
+    fontWeight: 600,
+    color: "#334155",
+  },
+  paperSelect: {
+    fontSize: "12px",
+    padding: "7px 5px",
+    background: "#fff",
+    border: "1px solid #cbd5e1",
+    borderRadius: "6px",
   },
   printBtn: {
     display: "flex",
@@ -218,70 +399,132 @@ const styles = {
     display: "flex",
   },
 
-  receiptPaper: {
+   receiptPaper: {
     background: "#fff",
-    borderRadius: "8px",
-    padding: "32px",
-    boxShadow: "0 20px 25px -5px rgba(0,0,0,0.1)",
-    overflowY: "auto",
-    fontFamily: "'Courier New', Courier, monospace",
+    color: "#111",
+    margin: "0 auto",
+    fontFamily:
+      '"Pyidaungsu","Noto Sans Myanmar","Myanmar Text","Arial",sans-serif',
+    fontSize: "10px",
+    lineHeight: 1.25,
   },
-  receiptHeader: { textAlign: "center", marginBottom: "24px" },
-  logoWrapper: {
-    display: "flex",
-    justifyContent: "center",
-    marginBottom: "12px",
-  },
-  storeName: {
-    margin: "0 0 4px 0",
-    fontSize: "20px",
-    fontWeight: "800",
-    color: "#0f172a",
-  },
-  storeDetails: { margin: "2px 0", fontSize: "12px", color: "#475569" },
 
-  divider: { borderBottom: "2px dashed #cbd5e1", margin: "20px 0" },
+  receiptHeader: {
+    textAlign: "center",
+    marginBottom: "2mm",
+  },
+
+  storeName: {
+    fontSize: "14px",
+    fontWeight: 700,
+    margin: "1mm 0 0.5mm 0",
+    lineHeight: 1.2,
+  },
+
+  storeDescription: {
+    fontSize: "10px",
+    fontWeight: 600,
+    margin: "0 0 1mm 0",
+    lineHeight: 1.2,
+  },
+
+  storeDetails: {
+    fontSize: "9px",
+    margin: "0.5mm 0",
+    lineHeight: 1.2,
+  },
+
+  divider: {
+    borderTop: "1px dashed #555",
+    margin: "2mm 0",
+  },
 
   metaInfo: {
-    display: "flex",
-    flexDirection: "column",
-    gap: "8px",
-    fontSize: "13px",
+    fontSize: "9px",
+    lineHeight: 1.25,
   },
+
   metaRow: {
     display: "flex",
     justifyContent: "space-between",
-    color: "#334155",
+    gap: "6px",
+    marginBottom: "1mm",
   },
 
-  itemsTable: { width: "100%", borderCollapse: "collapse", fontSize: "14px" },
-  th: { paddingBottom: "12px", fontWeight: "700", color: "#0f172a" },
-  td: { paddingTop: "12px", verticalAlign: "top", color: "#334155" },
-  itemName: { fontWeight: "700", color: "#0f172a", marginBottom: "4px" },
-  itemPrice: { fontSize: "12px", color: "#64748b" },
+  metaValue: {
+    textAlign: "right",
+    wordBreak: "break-word",
+  },
 
-  totalsArea: { display: "flex", flexDirection: "column", gap: "8px" },
+  itemHeader: {
+    display: "grid",
+    gridTemplateColumns: "1fr 24px 56px",
+    gap: "4px",
+    fontSize: "9px",
+    fontWeight: 700,
+    marginBottom: "1mm",
+  },
+
+  itemRow: {
+    marginBottom: "2mm",
+    fontSize: "9px",
+    lineHeight: 1.2,
+  },
+
+  itemTopLine: {
+    display: "grid",
+    gridTemplateColumns: "1fr 24px 56px",
+    gap: "4px",
+    alignItems: "start",
+  },
+
+  itemName: {
+    fontSize: "10px",
+    fontWeight: 600,
+    wordBreak: "break-word",
+  },
+
+  itemQty: {
+    textAlign: "center",
+    fontSize: "9px",
+  },
+
+  itemAmount: {
+    textAlign: "right",
+    fontSize: "9px",
+    fontWeight: 600,
+  },
+
+  unitPriceText: {
+    fontSize: "8.5px",
+    color: "#444",
+    marginTop: "0.5mm",
+  },
+
+  summarySection: {
+    marginTop: "2mm",
+    fontSize: "10px",
+  },
+
+  summaryRow: {
+    display: "flex",
+    justifyContent: "space-between",
+    marginBottom: "1mm",
+    gap: "6px",
+  },
+
   totalRow: {
     display: "flex",
     justifyContent: "space-between",
-    alignItems: "center",
-    fontSize: "16px",
-    fontWeight: "700",
-    color: "#0f172a",
+    fontWeight: 700,
+    fontSize: "11px",
+    marginTop: "1mm",
   },
-  grandTotal: { fontSize: "24px" },
 
   footer: {
     textAlign: "center",
-    color: "#475569",
-    fontSize: "13px",
-    marginTop: "32px",
-  },
-  barcode: {
-    fontFamily: "'Libre Barcode 39', 'Courier New', monospace",
-    fontSize: "40px",
-    margin: "16px 0 0 0",
-    color: "#0f172a",
-    fontWeight: "normal",
+    marginTop: "3mm",
+    fontSize: "9px",
+    lineHeight: 1.3,
   },
 };

@@ -210,3 +210,43 @@
 .sidebar.collapsed .nav-icon {
   margin: 0; /* Removes margin when text is hidden to center the icon */
 }
+/* Compact sidebar - English & Myanmar */
+
+.sidebar .username {
+  font-size: 0.94rem;
+  line-height: 1.35;
+}
+
+.sidebar .user-role {
+  font-size: 0.76rem;
+}
+
+.sidebar .group-title {
+  font-size: 0.70rem;
+  letter-spacing: 0.03em;
+  line-height: 1.4;
+  white-space: normal;
+}
+
+.sidebar .nav-link {
+  padding: 10px 12px;
+  white-space: normal;
+}
+
+.sidebar .nav-text {
+  font-size: 0.875rem;
+  line-height: 1.45;
+  margin-left: 8px;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.sidebar .nav-icon {
+  font-size: 1.1rem;
+  min-width: 26px;
+  flex-shrink: 0;
+}
+
+.sidebar .logout-btn {
+  font-size: 0.875rem;
+}

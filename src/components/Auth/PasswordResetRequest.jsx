@@ -1,8 +1,10 @@
+import { T, useT } from "../../i18n/LanguageContext";
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import api from "../../libs/api";
 
 export default function PasswordResetRequest() {
+  const t = useT();
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState(null);
   const [error, setError] = useState(null);
@@ -39,10 +41,9 @@ export default function PasswordResetRequest() {
           <div style={styles.logoCircle}>
             <span style={styles.logoIcon}>✉️</span>
           </div>
-          <h2 style={styles.title}>Reset Password</h2>
+          <h2 style={styles.title}><T text={"Reset Password"} /></h2>
           <p style={styles.subtitle}>
-            Enter your email address and we will send you a 6-digit reset code.
-          </p>
+            <T text={"Enter your email address and we will send you a 6-digit reset code."} /></p>
         </div>
 
         {/* Status Banners */}
@@ -59,10 +60,10 @@ export default function PasswordResetRequest() {
 
         <form onSubmit={handleSubmit} style={styles.form}>
           <div style={styles.inputGroup}>
-            <label style={styles.label}>Email Address</label>
+            <label style={styles.label}><T text={"Email Address"} /></label>
             <input
               type="email"
-              placeholder="name@company.com"
+              placeholder={t("name@company.com")}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -80,16 +81,15 @@ export default function PasswordResetRequest() {
             }}
             disabled={isLoading}
           >
-            {isLoading ? "Sending Code..." : "Send Reset Code"}
+            {t(isLoading ? "Sending Code..." : "Send Reset Code")}
           </button>
         </form>
 
         {/* Footer Link */}
         <p style={styles.footerText}>
-          Remember your password?{" "}
+          <T text={"Remember your password?"} />{" "}
           <Link to="/login" style={styles.footerLink}>
-            Back to Login
-          </Link>
+            <T text={"Back to Login"} /></Link>
         </p>
       </div>
     </div>

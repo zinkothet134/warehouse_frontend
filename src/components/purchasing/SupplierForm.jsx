@@ -1,3 +1,4 @@
+import { T, useT } from "../../i18n/LanguageContext";
 // SupplierForm.jsx
 import { useState, useEffect } from "react";
 import { Loader2 } from "lucide-react";
@@ -9,6 +10,7 @@ export default function SupplierForm({
   error,
   success,
 }) {
+  const t = useT();
   const [formData, setFormData] = useState({
     name: initialData.name || "",
     email: initialData.email || "",
@@ -63,7 +65,7 @@ export default function SupplierForm({
       <div style={styles.inputGroup}>
         <div style={styles.row}>
           <div style={styles.inputWrapper}>
-            <label style={styles.label}>Company/Shop Name *</label>
+            <label style={styles.label}><T text={"Company/Shop Name *"} /></label>
             <input
               type="text"
               name="name"
@@ -71,12 +73,12 @@ export default function SupplierForm({
               value={formData.name}
               onChange={handleChange}
               style={styles.input}
-              placeholder="Nike Wholesale"
+              placeholder={t("Nike Wholesale")}
             />
           </div>
 
           <div style={styles.inputWrapper}>
-            <label style={styles.label}>Email Address</label>
+            <label style={styles.label}><T text={"Email Address"} /></label>
             <input
               type="email"
               name="email"
@@ -84,14 +86,14 @@ export default function SupplierForm({
               value={formData.email}
               onChange={handleChange}
               style={styles.input}
-              placeholder="vendor@company.com"
+              placeholder={t("vendor@company.com")}
             />
           </div>
         </div>
 
         <div style={styles.row}>
           <div style={styles.inputWrapper}>
-            <label style={styles.label}>Contact Person *</label>
+            <label style={styles.label}><T text={"Contact Person *"} /></label>
             <input
               type="text"
               name="contact_name"
@@ -99,12 +101,12 @@ export default function SupplierForm({
               value={formData.contact_name}
               onChange={handleChange}
               style={styles.input}
-              placeholder="John Smith"
+              placeholder={t("John Smith")}
             />
           </div>
 
           <div style={styles.inputWrapper}>
-            <label style={styles.label}>Phone Number *</label>
+            <label style={styles.label}><T text={"Phone Number *"} /></label>
             <input
               type="text"
               name="phone"
@@ -118,7 +120,7 @@ export default function SupplierForm({
         </div>
 
         <div style={styles.inputWrapper}>
-          <label style={styles.label}>Address</label>
+          <label style={styles.label}><T text={"Address"} /></label>
           <textarea
             name="address"
             rows={3}
@@ -128,20 +130,20 @@ export default function SupplierForm({
               ...styles.input,
               resize: "vertical",
             }}
-            placeholder="Supplier address"
+            placeholder={t("Supplier address")}
           />
         </div>
       </div>
 
       <div style={styles.footer}>
         <button type="submit" disabled={isLoading} style={styles.submitButton}>
-          {isLoading ? (
+          {t(isLoading ? (
             <Loader2 size={18} className="animate-spin" />
           ) : initialData.id ? (
             "Update Supplier"
           ) : (
             "Save Supplier"
-          )}
+          ))}
         </button>
       </div>
     </form>

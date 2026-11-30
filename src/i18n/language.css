@@ -1,0 +1,43 @@
+/* Always visible on public and protected routes, without changing existing page layouts. */
+.pos-language-switcher {
+  position: fixed;
+  top: 12px;
+  right: 14px;
+  z-index: 900;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px;
+  background: #ffffff;
+  color: #1e293b;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  box-shadow: 0 3px 15px rgba(15,23,42,.14);
+  font-family: system-ui, "Noto Sans Myanmar", "Myanmar Text", sans-serif;
+}
+.pos-language-label { padding: 0 5px; font-size: 15px; }
+.pos-language-switcher button {
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #475569;
+  padding: 8px 9px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.pos-language-switcher button.active { background: #1d4ed8; color: #fff; }
+.pos-language-switcher button:focus-visible { outline: 2px solid #f59e0b; outline-offset: 2px; }
+html[lang="my"] body, html[lang="my"] input, html[lang="my"] button,
+html[lang="my"] select, html[lang="my"] textarea {
+  font-family: "Noto Sans Myanmar", "Pyidaungsu", "Myanmar Text", system-ui, sans-serif;
+}
+/* Reserve a small top-right space so the switcher doesn't cover page action buttons. */
+.app-layout .main-content { padding-top: 72px; }
+@media (max-width: 600px) {
+  .pos-language-switcher { top: 8px; right: 8px; }
+  .pos-language-switcher button { padding: 7px 6px; font-size: 11px; }
+}
+@media print { .pos-language-switcher { display: none !important; } }

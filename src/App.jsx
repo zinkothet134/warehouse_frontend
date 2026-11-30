@@ -1,3 +1,5 @@
+import { LanguageProvider } from "./i18n/LanguageContext";
+import LanguageSwitcher from "./i18n/LanguageSwitcher";
 import {
   BrowserRouter as Router,
   Routes,
@@ -49,7 +51,9 @@ function App() {
   // A simple check: if a token exists in local storage, they are logged in
   const isAuthenticated = !!localStorage.getItem("access");
   return (
-    <Router>
+    <LanguageProvider>
+      <Router>
+        <LanguageSwitcher />
       <Routes>
         {/* =========================================
             1. PUBLIC ROUTES (No Sidebar)
@@ -107,7 +111,8 @@ function App() {
         {/* Catch-all: If they type a random URL, send them home */}
         <Route path="*" element={<Navigate to="/" />} />
       </Routes>
-    </Router>
+      </Router>
+    </LanguageProvider>
   );
 }
 

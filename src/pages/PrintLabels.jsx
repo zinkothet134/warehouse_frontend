@@ -1,760 +1,532 @@
-import React, { useState, useEffect } from "react";
-import api from "../libs/api";
+import React, { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import { QRCodeSVG } from "qrcode.react";
 import {
   Search,
   Printer,
   Plus,
   Minus,
   Trash2,
+  AlertTriangle,
   Package,
-  XCircle,
+  X,
+  Eye,
+  ChevronLeft,
+  ChevronRight,
+  RefreshCcw,
 } from "lucide-react";
-import PrintableQRCode from "../components/common/PrintableQRCode";
+import api from "../libs/api";
+import { useLanguage } from "../i18n/LanguageContext";
+
+// A4 portrait with 10 mm printer margins = 190 x 277 mm usable area.
+// Standard A4: 210 x 297 mm. Each page has either 3 x 3 or 3 x 4 labels.
+const MAX_COPIES_PER_VARIANT = 999;
+
+function variantName(variant) {
+  return (
+    variant.product_name ||
+    variant.product?.name ||
+    variant.name ||
+    "Unnamed product"
+  );
+}
+
+function variantDetails(variant) {
+  const attrs = variant.attributes;
+  if (!attrs) return "";
+  if (Array.isArray(attrs)) {
+    return attrs
+      .map((attr) => `${attr.name || ""} ${attr.value ?? ""}`.trim())
+      .filter(Boolean)
+      .join(" · ");
+  }
+  if (typeof attrs === "object") {
+    return Object.entries(attrs)
+      .map(([name, value]) => `${name}: ${String(value ?? "")}`)
+      .join(" · ");
+  }
+  return String(attrs);
+}
+
+function pagesFromQueue(queue, pageSize) {
+  const copies = [];
+  for (const { variant, quantity } of queue) {
+    for (let i = 0; i < quantity; i += 1) copies.push(variant);
+  }
+  const pages = [];
+  for (let i = 0; i < copies.length; i += pageSize) {
+    pages.push(copies.slice(i, i + pageSize));
+  }
+  return pages;
+}
+
+function LabelSticker({ variant, density, preview = false, guides = true }) {
+  return (
+    <div
+      className={`ql-sticker ql-sticker--${density}${preview ? " ql-sticker--preview" : ""}${guides ? " ql-sticker--guides" : ""}`}
+    >
+      <div className="ql-sticker-name" lang="auto">{variantName(variant)}</div>
+      {variantDetails(variant) && (
+        <div className="ql-sticker-details">{variantDetails(variant)}</div>
+      )}
+      <div className="ql-sticker-qr" aria-label={`QR ${variant.sku}`}>
+        <QRCodeSVG
+          value={String(variant.sku)}
+          size={160}
+          level="M"
+          includeMargin
+          bgColor="#ffffff"
+          fgColor="#000000"
+        />
+      </div>
+      <div className="ql-sticker-sku">{variant.sku}</div>
+    </div>
+  );
+}
+
+function LabelSheet({ variants, density, guides, preview = false }) {
+  return (
+    <div
+      className={`ql-sheet${preview ? " ql-sheet--preview" : ""}`}
+      style={{ "--ql-rows": density === 9 ? 3 : 4 }}
+    >
+      {variants.map((variant, index) => (
+        <LabelSticker
+          key={`${variant.id}-${index}`}
+          variant={variant}
+          density={density}
+          preview={preview}
+          guides={guides}
+        />
+      ))}
+    </div>
+  );
+}
+
+function QuantityControl({ quantity, onChange, name }) {
+  const [draft, setDraft] = useState(String(quantity));
+  useEffect(() => setDraft(String(quantity)), [quantity]);
+
+  const commit = () => {
+    const parsed = Number.parseInt(draft, 10);
+    if (!Number.isFinite(parsed) || parsed < 1) {
+      setDraft(String(quantity));
+      return;
+    }
+    const next = Math.min(MAX_COPIES_PER_VARIANT, parsed);
+    onChange(next);
+    setDraft(String(next));
+  };
+
+  return (
+    <div className="ql-qty">
+      <button type="button" onClick={() => onChange(quantity - 1)} aria-label={`Remove one label for ${name}`}><Minus size={13}/></button>
+      <input type="number" min="1" max={MAX_COPIES_PER_VARIANT}
+        value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={commit}
+        onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
+        aria-label={`Copies for ${name}`}/>
+      <button type="button" onClick={() => onChange(quantity + 1)} aria-label={`Add one label for ${name}`}><Plus size={13}/></button>
+    </div>
+  );
+}
 
 export default function PrintLabels() {
+  const { language } = useLanguage();
+  const my = language === "my";
+  const label = (en, mm) => (my ? mm : en);
+
   const [variants, setVariants] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState("");
   const [search, setSearch] = useState("");
   const [activeSearch, setActiveSearch] = useState("");
+  const [sort, setSort] = useState("name-asc");
+  const [nextUrl, setNextUrl] = useState(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
-  // The list of labels we want to print and how many of each
   const [printQueue, setPrintQueue] = useState([]);
+  const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
+  const [labelsPerPage, setLabelsPerPage] = useState(12);
+  const [showGuides, setShowGuides] = useState(true);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewPage, setPreviewPage] = useState(0);
+  const [printNode, setPrintNode] = useState(null);
+
+  // Print independently of the app shell/sidebar, which may contain transforms
+  // or scroll containers that otherwise affect browser pagination.
+  useEffect(() => {
+    const node = document.createElement("div");
+    node.id = "qr-label-print-root";
+    document.body.appendChild(node);
+    setPrintNode(node);
+    return () => node.remove();
+  }, []);
 
   useEffect(() => {
-    fetchVariants();
+    let live = true;
+    async function load() {
+      setLoading(true);
+      setFetchError("");
+      try {
+        const response = await api.get(
+          `products/variants/?search=${encodeURIComponent(activeSearch)}`,
+        );
+        const data = response.data;
+        if (!live) return;
+        setVariants(Array.isArray(data) ? data : data.results || []);
+        setNextUrl(Array.isArray(data) ? null : data.next || null);
+      } catch (error) {
+        if (!live) return;
+        console.error("Could not load variants", error);
+        setFetchError(label("Unable to load products.", "ကုန်ပစ္စည်းများ မဖွင့်နိုင်ပါ။"));
+        setVariants([]);
+        setNextUrl(null);
+      } finally {
+        if (live) setLoading(false);
+      }
+    }
+    load();
+    return () => {
+      live = false;
+    };
+    // A change to language should not refetch products.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeSearch]);
+  }, [activeSearch, reloadKey]);
 
-  const fetchVariants = async () => {
-    setLoading(true);
+  const loadMore = async () => {
+    if (!nextUrl || loadingMore) return;
+    setLoadingMore(true);
     try {
-      const response = await api.get(
-        `products/variants/?search=${activeSearch}`,
-      );
-      setVariants(response.data.results || response.data);
-    } catch (err) {
-      console.error("Failed to fetch variants", err);
+      // Use only the pagination query from the API response. This keeps the
+      // request on the configured tenant API instead of following arbitrary URLs.
+      const parsed = new URL(nextUrl, window.location.origin);
+      const response = await api.get(`products/variants/${parsed.search}`);
+      const data = response.data;
+      const additional = Array.isArray(data) ? data : data.results || [];
+      setVariants((prev) => {
+        const ids = new Set(prev.map((v) => v.id));
+        return [...prev, ...additional.filter((v) => !ids.has(v.id))];
+      });
+      setNextUrl(Array.isArray(data) ? null : data.next || null);
+    } catch (error) {
+      console.error("Could not load more variants", error);
+      setFetchError(label("Unable to load more products.", "နောက်ထပ်ကုန်ပစ္စည်းများ မဖွင့်နိုင်ပါ။"));
     } finally {
-      setLoading(false);
+      setLoadingMore(false);
     }
   };
 
-  const handleSearch = (e) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      setActiveSearch(search);
-    }
-  };
+  const displayedVariants = useMemo(() => {
+    const result = [...variants];
+    const byName = sort.startsWith("name");
+    const reverse = sort.endsWith("desc");
+    result.sort((a, b) => {
+      const left = byName ? variantName(a) : String(a.sku || "");
+      const right = byName ? variantName(b) : String(b.sku || "");
+      return (reverse ? -1 : 1) * left.localeCompare(right, undefined, {
+        numeric: true,
+        sensitivity: "base",
+      });
+    });
+    return result;
+  }, [variants, sort]);
+
+  const totalLabels = printQueue.reduce((sum, item) => sum + item.quantity, 0);
+  const pages = useMemo(() => pagesFromQueue(printQueue, labelsPerPage), [printQueue, labelsPerPage]);
 
   const addToQueue = (variant) => {
+    if (!variant.sku) return;
     setPrintQueue((prev) => {
-      const existing = prev.find((item) => item.variant.id === variant.id);
-      if (existing) {
-        return prev.map((item) =>
-          item.variant.id === variant.id
-            ? { ...item, quantity: item.quantity + 1 }
-            : item,
-        );
-      }
-      return [...prev, { variant, quantity: 1 }];
+      const found = prev.find((item) => item.variant.id === variant.id);
+      if (!found) return [...prev, { variant, quantity: 1 }];
+      return prev.map((item) =>
+        item.variant.id === variant.id
+          ? { ...item, quantity: Math.min(MAX_COPIES_PER_VARIANT, item.quantity + 1) }
+          : item,
+      );
     });
   };
 
-  const updateQuantity = (variantId, delta) => {
+  const updateQuantity = (id, quantity) => {
+    const count = Math.min(MAX_COPIES_PER_VARIANT, Math.max(0, Number.parseInt(quantity, 10) || 0));
     setPrintQueue((prev) =>
       prev
-        .map((item) => {
-          if (item.variant.id === variantId) {
-            const newQty = item.quantity + delta;
-            return { ...item, quantity: newQty > 0 ? newQty : 0 };
-          }
-          return item;
-        })
+        .map((item) => item.variant.id === id ? { ...item, quantity: count } : item)
         .filter((item) => item.quantity > 0),
     );
   };
 
-  const removeFromQueue = (variantId) => {
-    setPrintQueue((prev) =>
-      prev.filter((item) => item.variant.id !== variantId),
-    );
+  // Use an in-app confirmation instead of the browser's native confirm dialog.
+  const requestClearQueue = () => {
+    if (totalLabels > 0) setClearConfirmOpen(true);
   };
 
-  const clearQueue = () => {
-    if (
-      window.confirm("Are you sure you want to clear the entire print queue?")
-    ) {
-      setPrintQueue([]);
-    }
+  const confirmClearQueue = () => {
+    setPrintQueue([]);
+    setPreviewOpen(false);
+    setPreviewPage(0);
+    setClearConfirmOpen(false);
   };
 
-  // Calculates the total number of stickers that will be printed
-  const totalLabels = printQueue.reduce((sum, item) => sum + item.quantity, 0);
+  // ESC closes the dialog without deleting anything.
+  useEffect(() => {
+    if (!clearConfirmOpen) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") setClearConfirmOpen(false);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [clearConfirmOpen]);
 
   const handlePrint = () => {
+    if (!pages.length || !printNode) return;
     window.print();
   };
 
-  // Helper to check how many of a variant are in the queue
-  const getQueueCount = (variantId) => {
-    const item = printQueue.find((q) => q.variant.id === variantId);
-    return item ? item.quantity : 0;
-  };
-
-  // --- DYNAMIC VARIANT HELPERS --- //
-  const getVariantDisplayInfo = (variant) => {
-    if (!variant.attributes) return "Standard";
-
-    if (
-      typeof variant.attributes === "object" &&
-      !Array.isArray(variant.attributes)
-    ) {
-      return Object.entries(variant.attributes)
-        .map(([key, value]) =>
-          key.toLowerCase() === "size" ? `Size ${value}` : value,
-        )
-        .join(" - ");
-    }
-
-    if (Array.isArray(variant.attributes)) {
-      return variant.attributes
-        .map((attr) =>
-          attr.name?.toLowerCase() === "size"
-            ? `Size ${attr.value}`
-            : attr.value,
-        )
-        .join(" - ");
-    }
-    return "Standard";
-  };
-
-  const renderVariantBadges = (variant) => {
-    if (!variant.attributes) return null;
-
-    if (
-      typeof variant.attributes === "object" &&
-      !Array.isArray(variant.attributes)
-    ) {
-      return Object.entries(variant.attributes).map(([key, value]) => (
-        <span key={key} style={styles.variantBadge}>
-          {key.toLowerCase() === "size" ? `Size ${value}` : value}
-        </span>
-      ));
-    }
-
-    if (Array.isArray(variant.attributes)) {
-      return variant.attributes.map((attr, index) => (
-        <span key={index} style={styles.variantBadge}>
-          {attr.name?.toLowerCase() === "size"
-            ? `Size ${attr.value}`
-            : attr.value}
-        </span>
-      ));
-    }
-    return null;
-  };
-  // ------------------------------- //
+  const selectedPreviewPage = Math.min(previewPage, Math.max(0, pages.length - 1));
 
   return (
     <>
-      {/* 🌟 PERFECT 3-COLUMN A4 PRINT CSS 🌟 */}
-      <style>
-        {`
-          @media screen {
-            .print-only { display: none !important; }
-          }
+      <style>{`
+        .ql-app { display:grid; grid-template-columns:minmax(0,1.55fr) minmax(320px,.95fr); gap:24px; padding:24px; min-height:100vh; background:#f3f6fa; color:#0f172a; box-sizing:border-box; font-family:system-ui,-apple-system,"Noto Sans Myanmar","Myanmar Text",sans-serif; }
+        .ql-app * { box-sizing:border-box; }
+        .ql-left { min-width:0; }
+        .ql-header h1 { margin:0; font-size:27px; font-weight:800; letter-spacing:-.4px; }
+        .ql-subtitle { color:#64748b; font-size:14px; margin:4px 0 20px; }
+        .ql-toolbar { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:18px; }
+        .ql-search { display:flex; align-items:center; gap:10px; flex:1 1 300px; background:#fff; border:1px solid #d5dfea; border-radius:12px; padding:5px 5px 5px 13px; }
+        .ql-search input { flex:1; min-width:0; border:0; outline:0; background:transparent; padding:10px 0; color:#0f172a; font-size:14px; }
+        .ql-input,.ql-select { min-width:0; border:1px solid #d5dfea; border-radius:9px; background:#fff; color:#0f172a; padding:10px; font:inherit; font-size:13px; }
+        .ql-button { border:0; background:#2563eb; color:#fff; font-size:13px; font-weight:700; border-radius:9px; padding:11px 14px; cursor:pointer; display:inline-flex; justify-content:center; align-items:center; gap:7px; }
+        .ql-button:disabled { opacity:.5; cursor:not-allowed; }
+        .ql-button--soft { background:#eff5ff; color:#245fe5; }
+        .ql-button--outline { background:#fff; color:#334155; border:1px solid #d5dfea; }
+        .ql-button--dark { background:#101a30; }
+        .ql-button--danger { background:#fff1f2; color:#dc2626; }
+        .ql-products { display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:14px; }
+        .ql-product { display:flex; flex-direction:column; gap:9px; min-height:150px; background:#fff; border:1px solid #e0e7f0; border-radius:14px; padding:17px; }
+        .ql-product-name { font-size:15px; font-weight:700; line-height:1.4; overflow-wrap:anywhere; }
+        .ql-muted { font-size:12px; color:#718198; }
+        .ql-attrs { color:#52657f; font-size:12px; line-height:1.35; overflow-wrap:anywhere; }
+        .ql-product-foot { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:auto; }
+        .ql-chip { font-size:12px; color:#175cd3; background:#ecf4ff; padding:5px 8px; border-radius:20px; font-weight:650; }
+        .ql-empty { border:1px dashed #c9d5e5; background:#fff; color:#64748b; padding:44px 20px; border-radius:14px; text-align:center; }
+        .ql-right { background:#fff; border:1px solid #e3eaf3; border-radius:18px; padding:22px; min-width:0; display:flex; flex-direction:column; max-height:calc(100vh - 48px); position:sticky; top:24px; }
+        .ql-queue-head { display:flex; align-items:center; justify-content:space-between; gap:10px; border-bottom:1px solid #e9eef5; padding-bottom:14px; }
+        .ql-queue-head h2 { margin:0; font-size:19px; }
+        .ql-counter { padding:2px 8px; background:#2563eb; color:#fff; border-radius:20px; font-size:12px; }
+        .ql-queue-list { flex:1; overflow-y:auto; min-height:115px; margin:12px 0; }
+        .ql-queue-row { display:flex; gap:10px; align-items:center; border:1px solid #e5ebf3; background:#f8fafc; padding:11px; margin-bottom:9px; border-radius:10px; }
+        .ql-queue-title { min-width:0; flex:1; font-size:13px; font-weight:700; overflow-wrap:anywhere; }
+        .ql-qty { display:flex; align-items:center; gap:4px; background:#fff; border:1px solid #dae3ee; border-radius:8px; }
+        .ql-qty button { width:26px; height:30px; display:grid; place-items:center; padding:0; border:0; background:transparent; cursor:pointer; }
+        .ql-qty input { width:42px; text-align:center; border:0; font-size:13px; color:#15233b; background:transparent; padding:5px 0; -moz-appearance:textfield; }
+        .ql-qty input::-webkit-outer-spin-button,.ql-qty input::-webkit-inner-spin-button { -webkit-appearance:none; margin:0; }
+        .ql-remove { background:transparent; color:#dc2626; border:0; cursor:pointer; padding:5px; }
+        .ql-config { padding:14px 0; border-top:1px solid #e9eef5; display:grid; gap:12px; }
+        .ql-config label { color:#4a5d76; font-size:12px; font-weight:700; }
+        .ql-config-row { display:flex; align-items:end; gap:12px; }
+        .ql-config-row > div { flex:1; display:grid; gap:6px; }
+        .ql-checkbox { display:flex; align-items:center; gap:8px; font-size:13px; }
+        .ql-actions { display:grid; grid-template-columns:1fr 1fr; gap:9px; }
+        .ql-hint { font-size:12px; color:#718198; line-height:1.5; margin:0; }
+        .ql-error { color:#b42318; background:#fff1f1; padding:10px; border-radius:8px; font-size:13px; }
+        .ql-confirm-overlay { position:fixed; inset:0; background:rgba(15,23,42,.56); backdrop-filter:blur(3px); display:flex; align-items:center; justify-content:center; padding:20px; z-index:100001; }
+        .ql-confirm-dialog { width:min(430px,100%); background:#fff; border-radius:18px; border:1px solid #e2e8f0; box-shadow:0 24px 70px rgba(15,23,42,.26); padding:25px; }
+        .ql-confirm-icon { width:46px; height:46px; border-radius:14px; display:grid; place-items:center; background:#fff1f2; color:#dc2626; margin-bottom:16px; }
+        .ql-confirm-title { color:#101b30; font-size:19px; font-weight:800; line-height:1.4; margin:0 0 10px; }
+        .ql-confirm-description { color:#64748b; font-size:14px; line-height:1.65; margin:0 0 20px; }
+        .ql-confirm-actions { display:flex; justify-content:flex-end; gap:10px; flex-wrap:wrap; }
+        .ql-button--danger-solid { background:#dc2626; color:white; }
+        .ql-button--danger-solid:hover { background:#b91c1c; }
+        .ql-modal-overlay { position:fixed; inset:0; background:rgba(15,23,42,.72); display:flex; align-items:center; justify-content:center; padding:24px; z-index:99999; }
+        .ql-modal { background:white; border-radius:16px; width:min(640px,100%); max-height:95vh; overflow:auto; padding:18px; }
+        .ql-modal-head { display:flex; align-items:center; justify-content:space-between; gap:8px; padding-bottom:12px; }
+        .ql-modal-head h3 { margin:0; font-size:17px; }
+        .ql-preview-paper { background:white; width:min(410px,100%); aspect-ratio:190 / 277; margin:6px auto; padding:10px; border:1px solid #cbd5e1; box-shadow:0 4px 22px rgba(0,0,0,.1); }
+        .ql-preview-controls { display:flex; align-items:center; justify-content:center; gap:14px; padding:12px; }
+        .ql-sheet { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); grid-template-rows:repeat(var(--ql-rows),minmax(0,1fr)); gap:4mm; width:190mm; height:277mm; box-sizing:border-box; }
+        .ql-sheet--preview { width:100%; height:100%; gap:6px; }
+        .ql-sticker { display:flex; flex-direction:column; align-items:center; justify-content:center; min-width:0; min-height:0; overflow:hidden; padding:2mm 1.2mm; color:#000; background:#fff; text-align:center; border:1px solid transparent; font-family:Arial,"Noto Sans Myanmar","Myanmar Text",sans-serif; }
+        .ql-sticker--guides { border-color:#aaa; border-style:dashed; }
+        .ql-sticker-name { font-weight:700; font-size:10pt; line-height:1.2; max-width:100%; max-height:2.4em; overflow:hidden; overflow-wrap:anywhere; }
+        .ql-sticker-details { font-size:7.5pt; line-height:1.2; color:#333; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+        .ql-sticker-qr { line-height:0; padding:1mm; max-width:100%; }
+        .ql-sticker-qr svg { width:34mm; height:34mm; max-width:100%; display:block; }
+        .ql-sticker-sku { font-size:9pt; font-weight:700; font-family:Arial,monospace; max-width:100%; line-height:1.25; overflow-wrap:anywhere; }
+        .ql-sticker--12 .ql-sticker-qr svg { width:29mm; height:29mm; }
+        .ql-sticker--preview { padding:2px; }
+        .ql-sticker--preview .ql-sticker-name { font-size:8px; line-height:1.15; }
+        .ql-sticker--preview .ql-sticker-details { font-size:6px; }
+        .ql-sticker--preview .ql-sticker-qr { padding:1px; }
+        .ql-sticker--preview .ql-sticker-qr svg { width:35px; height:35px; }
+        .ql-sticker--preview .ql-sticker-sku { font-size:7px; }
+        @media(max-width:1000px) { .ql-app { grid-template-columns:1fr; } .ql-right { position:static; max-height:none; } .ql-queue-list { max-height:330px; } }
+        @media(max-width:650px) { .ql-app { padding:14px; } .ql-products { grid-template-columns:1fr; } .ql-actions { grid-template-columns:1fr; } .ql-config-row { flex-direction:column; align-items:stretch; } .ql-modal-overlay { padding:10px; } }
+        @media screen { #qr-label-print-root { display:none !important; } }
+        @page { size:A4 portrait; margin:10mm; }
+        @media print {
+          html, body { margin:0 !important; padding:0 !important; background:#fff !important; }
+          body > *:not(#qr-label-print-root) { display:none !important; }
+          #qr-label-print-root { display:block !important; position:static !important; background:white !important; width:190mm !important; padding:0 !important; margin:0 !important; }
+          #qr-label-print-root .ql-sheet { width:190mm !important; height:277mm !important; margin:0 !important; page-break-after:always; break-after:page; }
+          #qr-label-print-root .ql-sheet:last-child { page-break-after:auto; break-after:auto; }
+          #qr-label-print-root .ql-sticker { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+        }
+      `}</style>
 
-          @media print {
-            /* 1. Disable browser's auto-generated headers, footers, and margins */
-            @page {
-              size: A4 portrait;
-              margin: 10mm; /* Minimal margins to maximize space */
-            }
-
-            /* 2. Hide web UI */
-            .sidebar, nav, .no-print {
-              display: none !important;
-            }
-
-            /* 3. Force clean background */
-            body, html {
-              background-color: white !important;
-              margin: 0 !important;
-              padding: 0 !important;
-            }
-
-            /* 4. Strict Grid Layout */
-            .print-only {
-              display: grid !important;
-              grid-template-columns: repeat(3, 1fr) !important; /* Forces 3 columns */
-              grid-auto-rows: min-content !important; /* Keeps rows tight */
-              gap: 15px !important;
-              width: 100% !important;
-              margin: 0 !important;
-              padding: 0 !important;
-            }
-
-            /* 5. Force every sticker to be a fixed size so it doesn't jump */
-            .print-only > div {
-              break-inside: avoid !important;
-              page-break-inside: avoid !important;
-              border: 1px dashed #cbd5e1 !important; 
-              padding: 8px !important;
-              border-radius: 8px !important;
-              display: flex !important;
-              justify-content: center !important;
-              align-items: center !important;
-              width: 100% !important;
-              box-sizing: border-box !important;
-            }
-          }
-        `}
-      </style>
-      <div style={styles.pageLayout} className="page-layout">
-        {/* LEFT SIDE: SEARCH & SELECT */}
-        <div style={styles.selectionPanel} className="no-print">
-          <div style={styles.header}>
-            <div>
-              <h1 style={styles.title}>Print QR Labels</h1>
-              <p style={styles.subtitle}>
-                Search products and add them to your print queue to generate
-                barcode stickers.
-              </p>
+      <div className="ql-app">
+        <section className="ql-left">
+          <div className="ql-header">
+            <h1>{label("Print QR Labels", "QR အညွှန်းများ ပုံနှိပ်ရန်")}</h1>
+            <p className="ql-subtitle">{label("Search products, add label copies, and print A4 sticker sheets.", "ကုန်ပစ္စည်းများ ရှာပြီး အညွှန်းအရေအတွက် သတ်မှတ်ကာ A4 ပေါ်တွင် ပုံနှိပ်ရန်။")}</p>
+          </div>
+          <div className="ql-toolbar">
+            <form className="ql-search" onSubmit={(event) => { event.preventDefault(); setActiveSearch(search.trim()); }}>
+              <Search size={18} color="#64748b" />
+              <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={label("Search product name, SKU, color, size...", "အမည်၊ SKU၊ အရောင်၊ ဆိုဒ်ဖြင့် ရှာရန်...")} aria-label="Search products" />
+              <button type="submit" className="ql-button ql-button--soft">{label("Search", "ရှာရန်")}</button>
+            </form>
+            <select className="ql-select" value={sort} onChange={(event) => setSort(event.target.value)} aria-label="Sort products">
+              <option value="name-asc">{label("Name A–Z", "အမည် A–Z")}</option>
+              <option value="name-desc">{label("Name Z–A", "အမည် Z–A")}</option>
+              <option value="sku-asc">SKU A–Z</option>
+              <option value="sku-desc">SKU Z–A</option>
+            </select>
+          </div>
+          {fetchError && <div className="ql-error" role="alert">{fetchError} <button className="ql-button ql-button--outline" type="button" onClick={() => setReloadKey((n) => n + 1)}><RefreshCcw size={14} />{label("Retry", "ပြန်ကြိုးစားရန်")}</button></div>}
+          {loading ? <div className="ql-empty">{label("Loading products...", "ကုန်ပစ္စည်းများ ဖွင့်နေပါသည်...")}</div> : displayedVariants.length === 0 ? <div className="ql-empty">{label("No products found.", "ကုန်ပစ္စည်းမတွေ့ပါ။")}</div> : (
+            <div className="ql-products">
+              {displayedVariants.map((variant) => {
+                const queued = printQueue.find((entry) => entry.variant.id === variant.id)?.quantity || 0;
+                return <article key={variant.id} className="ql-product">
+                  <div className="ql-product-name">{variantName(variant)}</div>
+                  <div className="ql-muted">{variant.sku || label("Missing SKU", "SKU မရှိပါ")}</div>
+                  <div className="ql-attrs">{variantDetails(variant)}</div>
+                  <div className="ql-product-foot">
+                    <span className="ql-chip">{queued ? `${queued} ${label("queued", "ထည့်ပြီး")}` : label("Not queued", "မရွေးရသေး")}</span>
+                    <button className="ql-button ql-button--dark" type="button" onClick={() => addToQueue(variant)} disabled={!variant.sku}><Plus size={15}/>{label("Add", "ထည့်ရန်")}</button>
+                  </div>
+                </article>;
+              })}
             </div>
-          </div>
+          )}
+          {nextUrl && <div style={{textAlign:"center", padding:"16px"}}><button className="ql-button ql-button--outline" disabled={loadingMore} onClick={loadMore}>{loadingMore ? label("Loading...", "ဖွင့်နေသည်...") : label("Load more products", "နောက်ထပ်ကုန်ပစ္စည်းများ")}</button></div>}
+        </section>
 
-          <div style={styles.searchWrapper}>
-            <Search size={18} color="#64748b" style={{ marginLeft: "14px" }} />
-            <input
-              type="text"
-              placeholder="Search by SKU, Product Name, or Color..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              onKeyDown={handleSearch}
-              style={styles.searchInput}
-            />
-            <button
-              onClick={() => setActiveSearch(search)}
-              style={styles.searchActionBtn}
-            >
-              Search
-            </button>
+        <aside className="ql-right">
+          <div className="ql-queue-head">
+            <h2>{label("Print Queue", "ပုံနှိပ်မည့်စာရင်း")} <span className="ql-counter">{totalLabels}</span></h2>
+            {printQueue.length > 0 && <button className="ql-button ql-button--danger" type="button" onClick={requestClearQueue}><Trash2 size={14}/>{label("Clear", "ရှင်းရန်")}</button>}
           </div>
+          <div className="ql-queue-list">
+            {printQueue.length === 0 ? <div className="ql-empty"><Package size={28} style={{marginBottom:12}}/><div>{label("Choose products on the left to build your label sheet.", "အညွှန်းပုံနှိပ်ရန် ဘယ်ဘက်မှ ကုန်ပစ္စည်းရွေးပါ။")}</div></div> : printQueue.map(({variant,quantity}) => <div className="ql-queue-row" key={variant.id}>
+              <div className="ql-queue-title">{variantName(variant)}<div className="ql-muted" style={{marginTop:5}}>{variant.sku}</div></div>
+              <QuantityControl quantity={quantity} name={variantName(variant)} onChange={(next) => updateQuantity(variant.id, next)}/>
 
-          <div style={styles.gridWrapper}>
-            {loading ? (
-              <div style={styles.loading}>Loading catalog...</div>
-            ) : variants.length === 0 ? (
-              <div style={styles.emptyState}>
-                <div style={styles.emptyIconWrapper}>
-                  <Package size={40} color="#94a3b8" />
-                </div>
-                <h3 style={styles.emptyStateTitle}>No products found</h3>
-                <p style={styles.emptyStateText}>
-                  Try adjusting your search query to find the product you need.
-                </p>
+              <button className="ql-remove" onClick={() => updateQuantity(variant.id, 0)} aria-label={`Remove ${variantName(variant)}`}><X size={17}/></button>
+            </div>)}
+          </div>
+          <div className="ql-config">
+            <div className="ql-config-row">
+              <div>
+                <label htmlFor="ql-density">{label("A4 layout", "A4 အညွှန်းအစီအစဉ်")}</label>
+                <select id="ql-density" className="ql-select" value={labelsPerPage} onChange={(e) => { setLabelsPerPage(Number(e.target.value)); setPreviewPage(0); }}>
+                  <option value="9">9 {label("labels / page (3 × 3)", "ခု / စာမျက်နှာ (3 × 3)")}</option>
+                  <option value="12">12 {label("labels / page (3 × 4)", "ခု / စာမျက်နှာ (3 × 4)")}</option>
+                </select>
               </div>
-            ) : (
-              <div style={styles.productGrid}>
-                {!Array.isArray(variants) || variants.length === 0 ? (
-                  <div
-                    style={{
-                      padding: "20px",
-                      color: "#64748b",
-                      gridColumn: "1 / -1",
-                      textAlign: "center",
-                    }}
-                  >
-                    No variants found.
-                  </div>
-                ) : (
-                  variants.map((v) => {
-                    const queuedCount = getQueueCount(v.id);
-                    return (
-                      <div key={v.id} style={styles.productCard}>
-                        <div style={styles.cardHeader}>
-                          <div style={styles.productName}>{v.product_name}</div>
-                          <div style={styles.skuText}>{v.sku}</div>
-                        </div>
-
-                        {/* DYNAMIC VARIANTS RENDERED HERE */}
-                        <div style={styles.badgeRow}>
-                          {renderVariantBadges(v)}
-                        </div>
-
-                        <div style={styles.cardFooter}>
-                          {queuedCount > 0 ? (
-                            <div style={styles.queuedBadge}>
-                              {queuedCount} in queue
-                            </div>
-                          ) : (
-                            <div></div> /* Spacer */
-                          )}
-                          <button
-                            onClick={() => addToQueue(v)}
-                            style={styles.addBtn}
-                          >
-                            <Plus size={16} /> Add
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
+              <div>
+                <label>{label("Paper", "စာရွက်")}</label>
+                <div className="ql-input">A4 · 210 × 297 mm</div>
               </div>
-            )}
-          </div>
-        </div>
-
-        {/* RIGHT SIDE: PRINT QUEUE */}
-        <div style={styles.queuePanel} className="no-print">
-          <div style={styles.queueHeader}>
-            <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-              <h2 style={styles.queueTitle}>Print Queue</h2>
-              <div style={styles.badge}>{totalLabels}</div>
             </div>
-            {printQueue.length > 0 && (
-              <button onClick={clearQueue} style={styles.clearBtn}>
-                <Trash2 size={14} /> Clear All
-              </button>
-            )}
+            <label className="ql-checkbox"><input type="checkbox" checked={showGuides} onChange={(event) => setShowGuides(event.target.checked)} /> {label("Show cut guides", "ဖြတ်ရန်မျဉ်းပြရန်")}</label>
+            <div style={{fontSize:13,fontWeight:700,color:"#334155"}}>{totalLabels} {label("labels", "အညွှန်း")} · {pages.length} {label("A4 pages", "A4 စာမျက်နှာ")}</div>
+            <div className="ql-actions">
+              <button className="ql-button ql-button--outline" disabled={!totalLabels} onClick={() => {setPreviewPage(0);setPreviewOpen(true);}}><Eye size={17}/>{label("Preview", "အစမ်းကြည့်ရန်")}</button>
+              <button className="ql-button" disabled={!totalLabels || !printNode} onClick={handlePrint}><Printer size={17}/>{label("Print Labels", "အညွှန်းပုံနှိပ်ရန်")}</button>
+            </div>
+            <p className="ql-hint">{label("Printer: A4 portrait, 100% scale, headers/footers off. Match the paper size in the printer driver. For pre-cut label sheets, verify actual label dimensions first.", "A4 Portrait၊ Scale 100%၊ Headers/Footers ပိတ်ထားပါ။ ကြိုတင်ဖြတ်ထားသော Sticker စာရွက်အတွက် အရွယ်အစားကို အရင်တိုင်းစစ်ပါ။")}</p>
           </div>
-
-          <div style={styles.queueItems}>
-            {printQueue.length === 0 ? (
-              <div style={styles.emptyQueue}>
-                <div style={styles.emptyQueueCircle}>
-                  <Printer size={32} color="#cbd5e1" />
-                </div>
-                <p>Your queue is empty.</p>
-                <span>
-                  Select products from the left to start building your label
-                  print sheet.
-                </span>
-              </div>
-            ) : (
-              printQueue.map((item) => (
-                <div key={item.variant.id} style={styles.queueItem}>
-                  <div style={{ flex: 1, paddingRight: "12px" }}>
-                    <div style={styles.queueName}>
-                      {item.variant.product_name}
-                    </div>
-                    {/* Added Variant details to the Queue list for better visibility */}
-                    <div
-                      style={{
-                        fontSize: "12px",
-                        color: "#94a3b8",
-                        marginBottom: "4px",
-                      }}
-                    >
-                      {getVariantDisplayInfo(item.variant)}
-                    </div>
-                    <div style={styles.queueSku}>{item.variant.sku}</div>
-                  </div>
-
-                  <div style={styles.qtyControls}>
-                    <button
-                      onClick={() => updateQuantity(item.variant.id, -1)}
-                      style={styles.qtyBtn}
-                    >
-                      <Minus size={14} />
-                    </button>
-                    <span style={styles.qtyText}>{item.quantity}</span>
-                    <button
-                      onClick={() => updateQuantity(item.variant.id, 1)}
-                      style={styles.qtyBtn}
-                    >
-                      <Plus size={14} />
-                    </button>
-                  </div>
-
-                  <button
-                    onClick={() => removeFromQueue(item.variant.id)}
-                    style={styles.deleteBtn}
-                    title="Remove item"
-                  >
-                    <XCircle size={18} />
-                  </button>
-                </div>
-              ))
-            )}
-          </div>
-
-          <div style={styles.printActionArea}>
-            <button
-              disabled={printQueue.length === 0}
-              onClick={handlePrint}
-              style={{
-                ...styles.printBtn,
-                opacity: printQueue.length === 0 ? 0.5 : 1,
-                cursor: printQueue.length === 0 ? "not-allowed" : "pointer",
-              }}
-            >
-              <Printer size={20} />
-              Print {totalLabels} {totalLabels === 1 ? "Label" : "Labels"}
-            </button>
-            <p style={styles.printHint}>
-              Ensure printer is loaded with A4 paper
-            </p>
-          </div>
-        </div>
-
-        {/* 🌟 THE HIDDEN PRINT AREA 🌟 */}
-        <div id="print-area" className="print-only">
-          {printQueue.map((item) => {
-            const copies = Array.from({ length: item.quantity });
-            return copies.map((_, index) => (
-              <div key={`${item.variant.id}-${index}`}>
-                {/* Updated to print dynamic variants on the physical label */}
-                <PrintableQRCode
-                  value={item.variant.sku}
-                  productName={`${item.variant.product_name} (${getVariantDisplayInfo(item.variant)})`}
-                />
-              </div>
-            ));
-          })}
-        </div>
+        </aside>
       </div>
+
+      {clearConfirmOpen && (
+        <div
+          className="ql-confirm-overlay"
+          onClick={() => setClearConfirmOpen(false)}
+          role="presentation"
+        >
+          <div
+            className="ql-confirm-dialog"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="ql-clear-title"
+            aria-describedby="ql-clear-description"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="ql-confirm-icon"><AlertTriangle size={24} aria-hidden="true" /></div>
+            <h3 className="ql-confirm-title" id="ql-clear-title">
+              {label("Clear print queue?", "ပုံနှိပ်မည့်စာရင်းကို ရှင်းမလား။")}
+            </h3>
+            <p className="ql-confirm-description" id="ql-clear-description">
+              {my
+                ? `ရွေးထားသော အညွှန်း ${totalLabels} ခုကို စာရင်းမှ ဖယ်ရှားပါမည်။ ဖျက်ပြီးနောက် ပြန်ယူ၍မရပါ။`
+                : `This will remove all ${totalLabels} selected labels from your print queue. This action cannot be undone.`}
+            </p>
+            <div className="ql-confirm-actions">
+              <button
+                type="button"
+                className="ql-button ql-button--outline"
+                autoFocus
+                onClick={() => setClearConfirmOpen(false)}
+              >
+                {label("Cancel", "မရှင်းတော့ပါ")}
+              </button>
+              <button
+                type="button"
+                className="ql-button ql-button--danger-solid"
+                onClick={confirmClearQueue}
+              >
+                <Trash2 size={15} aria-hidden="true" />
+                {label("Clear All", "အားလုံးရှင်းရန်")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {previewOpen && (
+        <div className="ql-modal-overlay" onClick={() => setPreviewOpen(false)} role="presentation">
+          <div className="ql-modal" role="dialog" aria-modal="true" aria-label="A4 label preview" onClick={(e) => e.stopPropagation()}>
+            <div className="ql-modal-head">
+              <h3>{label("A4 Print Preview", "A4 ပုံနှိပ်မည့်ပုံစံ")}</h3>
+              <button className="ql-button ql-button--outline" onClick={() => setPreviewOpen(false)} aria-label="Close preview"><X size={17}/></button>
+            </div>
+            <div className="ql-preview-paper"><LabelSheet variants={pages[selectedPreviewPage] || []} density={labelsPerPage} guides={showGuides} preview /></div>
+            <div className="ql-preview-controls">
+              <button className="ql-button ql-button--outline" disabled={selectedPreviewPage === 0} onClick={() => setPreviewPage((n) => Math.max(0,n - 1))}><ChevronLeft size={16}/></button>
+              <span>{label("Page", "စာမျက်နှာ")} {selectedPreviewPage + 1} / {pages.length}</span>
+              <button className="ql-button ql-button--outline" disabled={selectedPreviewPage >= pages.length - 1} onClick={() => setPreviewPage((n) => Math.min(pages.length - 1,n + 1))}><ChevronRight size={16}/></button>
+            </div>
+            <div style={{display:"flex",justifyContent:"flex-end",gap:10}}>
+              <button className="ql-button ql-button--outline" onClick={() => setPreviewOpen(false)}>{label("Close", "ပိတ်ရန်")}</button>
+              <button className="ql-button" onClick={handlePrint}><Printer size={17}/>{label("Print", "ပုံနှိပ်ရန်")}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {printNode && createPortal(
+        <>
+          {pages.map((page, index) => (
+            <LabelSheet key={index} variants={page} density={labelsPerPage} guides={showGuides} />
+          ))}
+        </>,
+        printNode,
+      )}
     </>
   );
 }
-
-const styles = {
-  pageLayout: {
-    display: "flex",
-    flexWrap: "wrap",
-    gap: "24px",
-    padding: "24px",
-    background: "#f1f5f9",
-    minHeight: "100vh",
-    alignItems: "flex-start",
-  },
-
-  // Left Panel
-  selectionPanel: {
-    display: "flex",
-    flexDirection: "column",
-    flex: "1 1 60%",
-    minWidth: "350px",
-    height: "calc(100vh - 48px)",
-    boxSizing: "border-box",
-  },
-  header: { marginBottom: "20px" },
-  title: {
-    margin: 0,
-    fontSize: "28px",
-    fontWeight: "800",
-    color: "#0f172a",
-    letterSpacing: "-0.5px",
-  },
-  subtitle: { margin: "6px 0 0 0", color: "#64748b", fontSize: "15px" },
-
-  searchWrapper: {
-    display: "flex",
-    alignItems: "center",
-    background: "#fff",
-    borderRadius: "12px",
-    border: "1px solid #cbd5e1",
-    marginBottom: "24px",
-    overflow: "hidden",
-    boxShadow: "0 2px 4px rgba(0,0,0,0.02)",
-    flexShrink: 0,
-  },
-  searchInput: {
-    border: "none",
-    outline: "none",
-    width: "100%",
-    padding: "16px 14px",
-    fontSize: "15px",
-    color: "#0f172a",
-    background: "transparent",
-  },
-  searchActionBtn: {
-    background: "#f8fafc",
-    border: "none",
-    borderLeft: "1px solid #cbd5e1",
-    padding: "0 24px",
-    alignSelf: "stretch",
-    fontWeight: "600",
-    color: "#334155",
-    cursor: "pointer",
-    fontSize: "14px",
-    transition: "background 0.2s",
-  },
-
-  // Grid for Products
-  gridWrapper: { flex: 1, overflowY: "auto", paddingRight: "8px" },
-  productGrid: {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))",
-    gap: "16px",
-    paddingBottom: "24px",
-  },
-  productCard: {
-    background: "#fff",
-    padding: "20px",
-    borderRadius: "16px",
-    border: "1px solid #e2e8f0",
-    boxShadow: "0 1px 3px rgba(0,0,0,0.02)",
-    display: "flex",
-    flexDirection: "column",
-    gap: "12px",
-  },
-  cardHeader: { display: "flex", flexDirection: "column", gap: "4px" },
-  productName: {
-    fontSize: "16px",
-    fontWeight: "700",
-    color: "#0f172a",
-    lineHeight: "1.3",
-  },
-  skuText: {
-    fontSize: "13px",
-    color: "#64748b",
-    fontFamily: "monospace",
-    fontWeight: "500",
-  },
-  badgeRow: { display: "flex", gap: "8px", flexWrap: "wrap", marginTop: "4px" },
-  variantBadge: {
-    background: "#f1f5f9",
-    color: "#475569",
-    padding: "4px 10px",
-    borderRadius: "6px",
-    fontSize: "12px",
-    fontWeight: "600",
-  },
-  cardFooter: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "flex-end",
-    marginTop: "auto",
-    paddingTop: "12px",
-  },
-  queuedBadge: {
-    background: "#eff6ff",
-    color: "#2563eb",
-    padding: "4px 10px",
-    borderRadius: "12px",
-    fontSize: "12px",
-    fontWeight: "700",
-  },
-  addBtn: {
-    display: "flex",
-    alignItems: "center",
-    gap: "6px",
-    background: "#0f172a",
-    color: "#fff",
-    border: "none",
-    padding: "8px 16px",
-    borderRadius: "8px",
-    fontWeight: "600",
-    cursor: "pointer",
-    fontSize: "14px",
-    transition: "background 0.2s",
-  },
-
-  // Right Panel: Queue
-  queuePanel: {
-    flex: "1 1 340px",
-    minWidth: "340px",
-    maxWidth: "100%",
-    background: "#fff",
-    borderRadius: "20px",
-    padding: "24px",
-    display: "flex",
-    flexDirection: "column",
-    boxShadow:
-      "0 10px 25px -5px rgba(0,0,0,0.05), 0 8px 10px -6px rgba(0,0,0,0.01)",
-    position: "sticky",
-    top: "24px",
-    height: "calc(100vh - 48px)",
-    boxSizing: "border-box",
-  },
-  queueHeader: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: "20px",
-    paddingBottom: "16px",
-    borderBottom: "1px solid #f1f5f9",
-    flexShrink: 0,
-  },
-  queueTitle: {
-    margin: 0,
-    fontSize: "20px",
-    color: "#0f172a",
-    fontWeight: "800",
-  },
-  badge: {
-    background: "#2563eb",
-    color: "#fff",
-    padding: "4px 12px",
-    borderRadius: "20px",
-    fontSize: "14px",
-    fontWeight: "700",
-  },
-  clearBtn: {
-    display: "flex",
-    alignItems: "center",
-    gap: "6px",
-    background: "transparent",
-    color: "#64748b",
-    border: "none",
-    fontSize: "13px",
-    fontWeight: "600",
-    cursor: "pointer",
-  },
-
-  queueItems: {
-    flex: 1,
-    overflowY: "auto",
-    marginBottom: "20px",
-    paddingRight: "4px",
-  },
-  emptyQueue: {
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "center",
-    justifyContent: "center",
-    height: "100%",
-    textAlign: "center",
-    color: "#64748b",
-  },
-  emptyQueueCircle: {
-    width: "64px",
-    height: "64px",
-    background: "#f1f5f9",
-    borderRadius: "50%",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: "16px",
-  },
-  queueItem: {
-    display: "flex",
-    alignItems: "center",
-    padding: "16px",
-    background: "#f8fafc",
-    borderRadius: "12px",
-    marginBottom: "12px",
-    border: "1px solid #f1f5f9",
-  },
-  queueName: {
-    fontSize: "14px",
-    fontWeight: "700",
-    color: "#0f172a",
-    marginBottom: "4px",
-    lineHeight: "1.3",
-  },
-  queueSku: { fontSize: "12px", color: "#64748b", fontFamily: "monospace" },
-
-  qtyControls: {
-    display: "flex",
-    alignItems: "center",
-    gap: "10px",
-    background: "#fff",
-    padding: "6px",
-    borderRadius: "8px",
-    border: "1px solid #e2e8f0",
-    marginRight: "12px",
-  },
-  qtyBtn: {
-    background: "#f8fafc",
-    border: "none",
-    borderRadius: "6px",
-    width: "26px",
-    height: "26px",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    cursor: "pointer",
-    color: "#475569",
-    transition: "background 0.2s",
-  },
-  qtyText: {
-    width: "20px",
-    textAlign: "center",
-    fontSize: "14px",
-    fontWeight: "700",
-    color: "#0f172a",
-  },
-
-  deleteBtn: {
-    background: "transparent",
-    color: "#94a3b8",
-    border: "none",
-    padding: "4px",
-    cursor: "pointer",
-    display: "flex",
-    transition: "color 0.2s",
-  },
-
-  printActionArea: {
-    flexShrink: 0,
-    paddingTop: "16px",
-    borderTop: "1px solid #f1f5f9",
-  },
-  printBtn: {
-    display: "flex",
-    justifyContent: "center",
-    alignItems: "center",
-    gap: "10px",
-    width: "100%",
-    padding: "16px",
-    background: "#2563eb",
-    color: "#fff",
-    border: "none",
-    borderRadius: "12px",
-    fontSize: "16px",
-    fontWeight: "700",
-    transition: "transform 0.1s, opacity 0.2s",
-  },
-  printHint: {
-    textAlign: "center",
-    fontSize: "12px",
-    color: "#94a3b8",
-    marginTop: "12px",
-    marginBottom: 0,
-  },
-
-  loading: {
-    textAlign: "center",
-    padding: "60px",
-    color: "#64748b",
-    fontWeight: "500",
-  },
-
-  emptyState: {
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "center",
-    justifyContent: "center",
-    padding: "60px 20px",
-    background: "#fff",
-    borderRadius: "16px",
-    border: "2px dashed #cbd5e1",
-    textAlign: "center",
-    marginTop: "12px",
-  },
-  emptyIconWrapper: {
-    width: "80px",
-    height: "80px",
-    background: "#f8fafc",
-    borderRadius: "50%",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: "16px",
-  },
-  emptyStateTitle: {
-    margin: "0 0 8px 0",
-    fontSize: "20px",
-    fontWeight: "700",
-    color: "#0f172a",
-  },
-  emptyStateText: {
-    margin: 0,
-    fontSize: "15px",
-    color: "#64748b",
-    maxWidth: "300px",
-  },
-};

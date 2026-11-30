@@ -1,3 +1,4 @@
+import { T, useT } from "../i18n/LanguageContext";
 import React, { useState, useEffect, useMemo } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import api from "../libs/api";
@@ -14,6 +15,7 @@ import DeleteConfirmModal from "../components/common/DeleteConfirmModal";
 import EditModal from "../components/common/EditModal";
 
 export default function Products() {
+  const t = useT();
   const navigate = useNavigate();
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -161,16 +163,14 @@ export default function Products() {
       {/* HEADER */}
       <div style={styles.header}>
         <div>
-          <h1 style={styles.pageTitle}>Product Catalog</h1>
+          <h1 style={styles.pageTitle}><T text={"Product Catalog"} /></h1>
           <p style={styles.pageSubtitle}>
-            Manage your master products and variants.
-          </p>
+            <T text={"Manage your master products and variants."} /></p>
         </div>
 
         <Link to="/products/add" style={{ textDecoration: "none" }}>
           <button style={styles.addButton}>
-            <Plus size={18} /> Add Product
-          </button>
+            <Plus size={18} /> <T text={"Add Product"} /></button>
         </Link>
       </div>
 
@@ -179,37 +179,34 @@ export default function Products() {
         <div style={styles.statsPill}>
           <Layers size={18} color="#2563eb" />
           <span style={styles.statsText}>
-            <strong>{totalProducts}</strong> Total Products
-          </span>
+            <strong>{totalProducts}</strong> <T text={"Total Products"} /></span>
         </div>
 
         <div style={styles.searchWrapper}>
           <Search size={18} color="#64748b" style={{ marginLeft: "12px" }} />
           <input
             type="text"
-            placeholder="Search products by name..."
+            placeholder={t("Search products by name...")}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             onKeyDown={handleKeyDown}
             style={styles.searchInput}
           />
           <button onClick={executeSearch} style={styles.searchActionBtn}>
-            Search
-          </button>
+            <T text={"Search"} /></button>
         </div>
       </div>
 
       {/* MAIN TABLE */}
       {loading && products.length === 0 ? (
-        <div style={styles.emptyCard}>Loading catalog...</div>
+        <div style={styles.emptyCard}><T text={"Loading catalog..."} /></div>
       ) : error ? (
         <div style={styles.errorCard}>{error}</div>
       ) : products.length === 0 ? (
         <div style={styles.emptyCard}>
           <Package size={48} color="#cbd5e1" style={{ marginBottom: "16px" }} />
           <h3 style={{ margin: "0 0 8px 0", color: "#0f172a" }}>
-            No products found
-          </h3>
+            <T text={"No products found"} /></h3>
         </div>
       ) : (
         <div
@@ -222,11 +219,11 @@ export default function Products() {
           <table style={styles.table}>
             <thead>
               <tr>
-                <th style={styles.th}>Product Name</th>
-                <th style={styles.th}>Brand</th>
-                <th style={styles.th}>Category</th>
-                <th style={styles.th}>Variants</th>
-                <th style={{ ...styles.th, textAlign: "left" }}>Actions</th>
+                <th style={styles.th}><T text={"Product Name"} /></th>
+                <th style={styles.th}><T text={"Brand"} /></th>
+                <th style={styles.th}><T text={"Category"} /></th>
+                <th style={styles.th}><T text={"Variants"} /></th>
+                <th style={{ ...styles.th, textAlign: "left" }}><T text={"Actions"} /></th>
               </tr>
             </thead>
             <tbody>
@@ -241,8 +238,7 @@ export default function Products() {
                       color: "#64748b",
                     }}
                   >
-                    No product data available.
-                  </td>
+                    <T text={"No product data available."} /></td>
                 </tr>
               ) : (
                 products.map((product) => (
@@ -304,17 +300,16 @@ export default function Products() {
                             {!product.variants ||
                             product.variants.length === 0 ? (
                               <div style={styles.noVariants}>
-                                No variants available.
-                              </div>
+                                <T text={"No variants available."} /></div>
                             ) : (
                               <table style={styles.nestedTable}>
                                 <thead>
                                   <tr>
-                                    <th style={styles.nestedTh}>SKU</th>
-                                    <th style={styles.nestedTh}>Color</th>
-                                    <th style={styles.nestedTh}>Size</th>
-                                    <th style={styles.nestedTh}>Wholesale</th>
-                                    <th style={styles.nestedTh}>Retail</th>
+                                    <th style={styles.nestedTh}><T text={"SKU"} /></th>
+                                    <th style={styles.nestedTh}><T text={"Color"} /></th>
+                                    <th style={styles.nestedTh}><T text={"Size"} /></th>
+                                    <th style={styles.nestedTh}><T text={"Wholesale"} /></th>
+                                    <th style={styles.nestedTh}><T text={"Retail"} /></th>
                                     {/* UPDATED: NESTED HEADER */}
                                     <th
                                       style={{
@@ -322,8 +317,7 @@ export default function Products() {
                                         textAlign: "center",
                                       }}
                                     >
-                                      Actions
-                                    </th>
+                                      <T text={"Actions"} /></th>
                                   </tr>
                                 </thead>
                                 <tbody>
@@ -416,9 +410,8 @@ export default function Products() {
               opacity: !hasPrev || loading ? 0.5 : 1,
             }}
           >
-            &larr; Previous
-          </button>
-          <div style={styles.pageInfo}>Page {currentPage}</div>
+            <T text={"← Previous"} /></button>
+          <div style={styles.pageInfo}><T text={"Page "} />{currentPage}</div>
           <button
             disabled={!hasNext || loading}
             onClick={() => setCurrentPage((p) => p + 1)}
@@ -427,8 +420,7 @@ export default function Products() {
               opacity: !hasNext || loading ? 0.5 : 1,
             }}
           >
-            Next &rarr;
-          </button>
+            <T text={"Next →"} /></button>
         </div>
       )}
 
@@ -463,8 +455,7 @@ export default function Products() {
                 display: "block",
               }}
             >
-              Wholesale Price ($)
-            </label>
+              <T text={"Wholesale Price ($)"} /></label>
             <input
               type="number"
               value={editForm.wholesale_price}
@@ -490,8 +481,7 @@ export default function Products() {
                 display: "block",
               }}
             >
-              Retail Price ($)
-            </label>
+              <T text={"Retail Price ($)"} /></label>
             <input
               type="number"
               value={editForm.retail_price}

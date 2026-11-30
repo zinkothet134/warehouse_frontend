@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/LanguageContext";
 // src/components/common/Sidebar.jsx
 import { useState, useEffect } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
@@ -56,6 +57,7 @@ const navConfig = [
 ];
 
 export default function Sidebar() {
+  const t = useT();
   const location = useLocation();
   const navigate = useNavigate();
   const [isCollapsed, setIsCollapsed] = useState(false);
@@ -112,18 +114,18 @@ export default function Sidebar() {
         className="toggle-btn"
         onClick={() => setIsCollapsed(!isCollapsed)}
       >
-        {isCollapsed ? "▶" : "◀"}
+        {t(isCollapsed ? "▶" : "◀")}
       </button>
 
       {/* Sidebar Header */}
       <div className="sidebar-header">
         <div className="avatar">
-          {user.username ? user.username.charAt(0).toUpperCase() : "S"}
+          {t(user.username ? user.username.charAt(0).toUpperCase() : "S")}
         </div>
         {!isCollapsed && (
           <div className="user-info">
             <span className="username">{user.username}</span>
-            <span className="user-role">{user.role}</span>
+            <span className="user-role">{t(user.role)}</span>
           </div>
         )}
       </div>
@@ -134,7 +136,7 @@ export default function Sidebar() {
         {visibleGroups.map((group, index) => (
           <div key={index} className="sidebar-group">
             {/* Only show group titles if the sidebar is open */}
-            {!isCollapsed && <h4 className="group-title">{group.title}</h4>}
+            {!isCollapsed && <h4 className="group-title">{t(group.title)}</h4>}
 
             {group.items.map((item, idx) => {
               const isActive = location.pathname === item.path;
@@ -146,7 +148,7 @@ export default function Sidebar() {
                 >
                   <span className="nav-icon">{item.icon}</span>
                   {!isCollapsed && (
-                    <span className="nav-text">{item.name}</span>
+                    <span className="nav-text">{t(item.name)}</span>
                   )}
                 </Link>
               );
@@ -159,7 +161,7 @@ export default function Sidebar() {
       <div className="sidebar-footer">
         <button className="logout-btn" onClick={handleLogout}>
           <span className="nav-icon">🚪</span>
-          {!isCollapsed && "Logout"}
+          {!isCollapsed && t("Logout")}
         </button>
       </div>
     </aside>

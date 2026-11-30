@@ -1,9 +1,11 @@
+import { T, useT } from "../../i18n/LanguageContext";
 import React, { useState } from "react";
 import { jwtDecode } from "jwt-decode";
 import api from "../../libs/api";
 import { Link, useNavigate } from "react-router-dom";
 
 export default function Login() {
+  const t = useT();
   const navigate = useNavigate();
 
   const [credentials, setCredentials] = useState({
@@ -61,10 +63,9 @@ export default function Login() {
           <div style={styles.logoCircle}>
             <span style={styles.logoIcon}>📦</span>
           </div>
-          <h2 style={styles.title}>System Login</h2>
+          <h2 style={styles.title}><T text={"System Login"} /></h2>
           <p style={styles.subtitle}>
-            Enter your credentials to access the portal
-          </p>
+            <T text={"Enter your credentials to access the portal"} /></p>
         </div>
 
         {/* Error Banner */}
@@ -76,11 +77,11 @@ export default function Login() {
 
         <form onSubmit={handleSubmit} style={styles.form}>
           <div style={styles.inputGroup}>
-            <label style={styles.label}>Username</label>
+            <label style={styles.label}><T text={"Username"} /></label>
             <input
               type="text"
               name="username"
-              placeholder="e.g., admin_user"
+              placeholder={t("e.g., admin_user")}
               value={credentials.username}
               onChange={handleChange}
               required
@@ -90,7 +91,7 @@ export default function Login() {
           </div>
 
           <div style={styles.inputGroup}>
-            <label style={styles.label}>Password</label>
+            <label style={styles.label}><T text={"Password"} /></label>
             <div style={styles.passwordWrapper}>
               <input
                 type={showPassword ? "text" : "password"}
@@ -108,7 +109,7 @@ export default function Login() {
                 style={styles.eyeButton}
                 tabIndex="-1"
               >
-                {showPassword ? "Hide" : "Show"}
+                {t(showPassword ? "Hide" : "Show")}
               </button>
             </div>
           </div>
@@ -122,26 +123,24 @@ export default function Login() {
             }}
             disabled={isSubmitting}
           >
-            {isSubmitting ? "Authenticating..." : "Sign In"}
+            {t(isSubmitting ? "Authenticating..." : "Sign In")}
           </button>
         </form>
 
         {/* Recovery Help */}
         {failedAttempts > 1 && (
           <div style={styles.recoveryBox}>
-            <p style={styles.recoveryText}>Having trouble logging in?</p>
+            <p style={styles.recoveryText}><T text={"Having trouble logging in?"} /></p>
             <Link to="/forgot-password" style={styles.recoveryLink}>
-              Click here to reset your password
-            </Link>
+              <T text={"Click here to reset your password"} /></Link>
           </div>
         )}
 
         {/* Footer Link */}
         <p style={styles.footerText}>
-          Don't have an account?{" "}
+          <T text={"Don't have an account?"} />{" "}
           <Link to="/register" style={styles.footerLink}>
-            Register Staff
-          </Link>
+            <T text={"Register Staff"} /></Link>
         </p>
       </div>
     </div>

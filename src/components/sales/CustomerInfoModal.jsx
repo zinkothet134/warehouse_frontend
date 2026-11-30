@@ -1,3 +1,4 @@
+import { T, useT } from "../../i18n/LanguageContext";
 import React, { useState, useEffect } from "react";
 import { X, User } from "lucide-react";
 
@@ -7,6 +8,7 @@ export default function CutomerInfoModal({
   onSave,
   initialData,
 }) {
+  const t = useT();
   const [formData, setFormData] = useState({
     name: "",
     email: "",
@@ -43,7 +45,7 @@ export default function CutomerInfoModal({
         <div style={styles.header}>
           <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
             <User size={20} color="#2563eb" />
-            <h2 style={styles.title}>Customer Details</h2>
+            <h2 style={styles.title}><T text={"Customer Details"} /></h2>
           </div>
           <button onClick={onClose} style={styles.closeBtn}>
             <X size={20} color="#64748b" />
@@ -52,31 +54,31 @@ export default function CutomerInfoModal({
 
         <form onSubmit={handleSubmit} style={styles.form}>
           <div style={styles.inputGroup}>
-            <label style={styles.label}>Full Name</label>
+            <label style={styles.label}><T text={"Full Name"} /></label>
             <input
               name="name"
               value={formData.name}
               onChange={handleChange}
-              placeholder="John Doe"
+              placeholder={t("John Doe")}
               style={styles.input}
               required
             />
           </div>
 
           <div style={styles.inputGroup}>
-            <label style={styles.label}>Email Address</label>
+            <label style={styles.label}><T text={"Email Address"} /></label>
             <input
               type="email"
               name="email"
               value={formData.email}
               onChange={handleChange}
-              placeholder="john@example.com"
+              placeholder={t("john@example.com")}
               style={styles.input}
             />
           </div>
 
           <div style={styles.inputGroup}>
-            <label style={styles.label}>Phone Number</label>
+            <label style={styles.label}><T text={"Phone Number"} /></label>
             <input
               name="phone"
               value={formData.phone}
@@ -87,23 +89,21 @@ export default function CutomerInfoModal({
           </div>
 
           <div style={styles.inputGroup}>
-            <label style={styles.label}>Address</label>
+            <label style={styles.label}><T text={"Address"} /></label>
             <textarea
               name="address"
               value={formData.address}
               onChange={handleChange}
-              placeholder="123 Main St..."
+              placeholder={t("123 Main St...")}
               style={{ ...styles.input, minHeight: "80px", resize: "vertical" }}
             />
           </div>
 
           <div style={styles.footer}>
             <button type="button" onClick={onClose} style={styles.cancelBtn}>
-              Cancel
-            </button>
+              <T text={"Cancel"} /></button>
             <button type="submit" style={styles.saveBtn}>
-              Save Details
-            </button>
+              <T text={"Save Details"} /></button>
           </div>
         </form>
       </div>

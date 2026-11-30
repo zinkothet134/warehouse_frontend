@@ -1,3 +1,4 @@
+import { T, useT } from "../i18n/LanguageContext";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -11,8 +12,11 @@ import {
 import api from "../libs/api";
 import DeletePurchaseOrderModal from "../components/purchasing/DeletePurchaseOrderModal";
 import EditPurchaseOrderModal from "../components/purchasing/EditPurchaseOrderModal";
+import PurchaseOrderFinanceModal from "../components/purchasing/PurchaseOrderFinanceModal";
+import { PT } from "../components/purchasing/PurchaseTranslate";
 
 export default function PurchaseOrders() {
+  const t = useT();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -20,6 +24,7 @@ export default function PurchaseOrders() {
   const [openMenu, setOpenMenu] = useState(null);
   const [deleteOrder, setDeleteOrder] = useState(null);
   const [editOrder, setEditOrder] = useState(null);
+  const [financeOrderId, setFinanceOrderId] = useState(null);
   const [editingLoading, setEditingLoading] = useState(false);
 
   const [suppliers, setSuppliers] = useState([]);
@@ -202,10 +207,9 @@ export default function PurchaseOrders() {
     <div style={styles.page}>
       <div style={styles.header}>
         <div>
-          <h1 style={styles.title}>Purchase Orders</h1>
+          <h1 style={styles.title}><T text={"Purchase Orders"} /></h1>
           <p style={styles.subtitle}>
-            Manage incoming inventory and supplier orders.
-          </p>
+            <T text={"Manage incoming inventory and supplier orders."} /></p>
         </div>
 
         <Link
@@ -214,8 +218,7 @@ export default function PurchaseOrders() {
         >
           <button style={styles.addButton}>
             <Plus size={18} />
-            Create Order
-          </button>
+            <T text={"Create Order"} /></button>
         </Link>
       </div>
 
@@ -225,7 +228,7 @@ export default function PurchaseOrders() {
 
           <input
             type="text"
-            placeholder="Search by ID or supplier..."
+            placeholder={t("Search by ID or supplier...")}
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             onKeyDown={handleKeyDown}
@@ -233,8 +236,7 @@ export default function PurchaseOrders() {
           />
 
           <button onClick={executeSearch} style={styles.searchButton}>
-            Search
-          </button>
+            <T text={"Search"} /></button>
         </div>
 
         <div style={styles.filterWrapper}>
@@ -245,45 +247,48 @@ export default function PurchaseOrders() {
             onChange={handleStatusChange}
             style={styles.filterSelect}
           >
-            <option value="ALL">All Statuses</option>
-            <option value="DRAFT">Draft</option>
-            <option value="ORDERED">Ordered</option>
-            <option value="RECEIVED">Received</option>
-            <option value="CANCELLED">Cancelled</option>
+            <option value="ALL"><T text={"All Statuses"} /></option>
+            <option value="DRAFT"><T text={"Draft"} /></option>
+            <option value="ORDERED"><T text={"Ordered"} /></option>
+            <option value="RECEIVED"><T text={"Received"} /></option>
+            <option value="CANCELLED"><T text={"Cancelled"} /></option>
           </select>
         </div>
       </div>
 
       {/* FIXED: Added array check so strings don't render their character length */}
       <div style={styles.summaryText}>
-        Showing {Array.isArray(orders) ? orders.length : 0} of {totalCount}{" "}
-        total orders
-      </div>
+        <T text={"Showing"} />{Array.isArray(orders) ? orders.length : 0} <T text={" of "} />{totalCount}{" "}
+        <T text={"total orders"} /></div>
 
       {loading ? (
-        <div style={styles.emptyCard}>Loading orders...</div>
+        <div style={styles.emptyCard}><T text={"Loading orders..."} /></div>
       ) : error ? (
         <div style={styles.errorCard}>{error}</div>
       ) : !Array.isArray(orders) || orders.length === 0 ? (
         <div style={styles.emptyCard}>
           <Inbox size={48} color="#cbd5e1" style={{ marginBottom: "16px" }} />
 
-          <h3 style={styles.emptyTitle}>No orders found</h3>
+          <h3 style={styles.emptyTitle}><T text={"No orders found"} /></h3>
 
-          <p style={styles.emptyText}>Adjust your search or filter criteria.</p>
+          <p style={styles.emptyText}><T text={"Adjust your search or filter criteria."} /></p>
         </div>
       ) : (
         <div style={styles.tableContainer}>
           <table style={styles.table}>
             <thead>
               <tr>
-                <th style={styles.th}>Order ID</th>
-                <th style={styles.th}>Supplier</th>
-                <th style={styles.th}>Date</th>
-                <th style={styles.th}>Expected</th>
-                <th style={styles.th}>Items</th>
-                <th style={styles.th}>Status</th>
-                <th style={{ ...styles.th, textAlign: "right" }}>Actions</th>
+                <th style={styles.th}><T text={"Order ID"} /></th>
+                <th style={styles.th}><T text={"Supplier"} /></th>
+                <th style={styles.th}><T text={"Date"} /></th>
+                <th style={styles.th}><T text={"Expected"} /></th>
+                <th style={styles.th}><T text={"Items"} /></th>
+                <th style={styles.th}><T text={"Status"} /></th>
+                <th style={styles.th}><PT text={"Total Purchase Amount"} /></th>
+                <th style={styles.th}><PT text={"Amount Paid"} /></th>
+                <th style={styles.th}><PT text={"Outstanding Balance"} /></th>
+                <th style={styles.th}><PT text={"Payment Status"} /></th>
+                <th style={{ ...styles.th, textAlign: "right" }}><T text={"Actions"} /></th>
               </tr>
             </thead>
 
@@ -304,7 +309,7 @@ export default function PurchaseOrders() {
                     <td style={styles.td}>
                       <div style={styles.orderId}>
                         <FileText size={16} color="#64748b" />
-                        PO #{order.id}
+                        <T text={"PO #"} />{order.id}
                       </div>
                     </td>
 
@@ -339,7 +344,18 @@ export default function PurchaseOrders() {
                       </span>
                     </td>
 
+                    <td style={styles.td}>{Number(order.total_amount ?? 0).toLocaleString("en-US", {minimumFractionDigits: 2})}</td>
+                    <td style={styles.td}>{order.payment_tracking_verified ? Number(order.amount_paid ?? 0).toLocaleString("en-US", {minimumFractionDigits: 2}) : "—"}</td>
+                    <td style={{ ...styles.td, fontWeight: 700, color: "#b91c1c" }}>
+                      {order.balance_due === null || order.balance_due === undefined ? "—" : Number(order.balance_due).toLocaleString("en-US", {minimumFractionDigits: 2})}
+                    </td>
+                    <td style={styles.td}><PT text={order.payment_status || "UNVERIFIED"} /></td>
+
                     <td style={{ ...styles.td, textAlign: "right" }}>
+                      <button type="button" style={styles.financeButton}
+                        onClick={() => { setOpenMenu(null); setFinanceOrderId(order.id); }}>
+                        <PT text={"Payments & Returns"} />
+                      </button>{" "}
                       <div
                         style={{
                           position: "relative",
@@ -375,16 +391,18 @@ export default function PurchaseOrders() {
                             >
                               <button
                                 type="button"
+                                disabled={order.status === "RECEIVED" || (order.payments || []).length > 0 || (order.return_requests || []).length > 0}
+                                title="Cannot modify items after receipt, payment or return records."
                                 style={styles.dropdownItem}
                                 onClick={() => handleOpenEdit(order)}
                               >
-                                ✏️ Edit Order
-                              </button>
+                                <T text={"✏️ Edit Order"} /></button>
 
                               <div style={styles.dropdownDivider} />
 
                               <button
                                 type="button"
+                                disabled={order.status === "RECEIVED" || (order.payments || []).length > 0 || (order.return_requests || []).length > 0}
                                 style={{
                                   ...styles.dropdownItem,
                                   color: "#dc2626",
@@ -394,8 +412,7 @@ export default function PurchaseOrders() {
                                   setOpenMenu(null);
                                 }}
                               >
-                                🗑 Delete Order
-                              </button>
+                                <T text={"🗑 Delete Order"} /></button>
                             </div>
                           </>
                         )}
@@ -410,7 +427,7 @@ export default function PurchaseOrders() {
       )}
 
       {editingLoading && (
-        <div style={styles.loadingOverlay}>Loading order details...</div>
+        <div style={styles.loadingOverlay}><T text={"Loading order details..."} /></div>
       )}
 
       {/* FIXED: Removed the {totalCount > 0 && (...)} wrapper so it always shows */}
@@ -424,10 +441,9 @@ export default function PurchaseOrders() {
             cursor: !hasPrev ? "not-allowed" : "pointer",
           }}
         >
-          ← Previous
-        </button>
+          <T text={"← Previous"} /></button>
 
-        <div style={styles.pageInfo}>Page {currentPage}</div>
+        <div style={styles.pageInfo}><T text={"Page "} />{currentPage}</div>
 
         <button
           disabled={!hasNext}
@@ -438,9 +454,16 @@ export default function PurchaseOrders() {
             cursor: !hasNext ? "not-allowed" : "pointer",
           }}
         >
-          Next →
-        </button>
+          <T text={"Next →"} /></button>
       </div>
+
+      <PurchaseOrderFinanceModal
+        orderId={financeOrderId}
+        onClose={() => { setFinanceOrderId(null); fetchOrders(); }}
+        onUpdated={(updated) => {
+          if (updated?.id) setOrders((prev) => prev.map(o => o.id === updated.id ? updated : o));
+        }}
+      />
 
       <DeletePurchaseOrderModal
         order={deleteOrder}
@@ -502,6 +525,11 @@ const styles = {
     fontSize: "14px",
     cursor: "pointer",
     boxShadow: "0 4px 12px rgba(37,99,235,0.2)",
+  },
+
+  financeButton: {
+    background: "#eff6ff", color: "#1d4ed8", padding: "8px 10px", border: "1px solid #bfdbfe",
+    borderRadius: 8, fontWeight: 600, cursor: "pointer", fontSize: 12,
   },
 
   actionBar: {

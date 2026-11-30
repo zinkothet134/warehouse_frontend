@@ -1,3 +1,4 @@
+import { T } from "../i18n/LanguageContext";
 import { useState, useEffect } from "react";
 import { X } from "lucide-react";
 import api from "../libs/api";
@@ -58,8 +59,8 @@ export default function EditSupplierModal({ supplier, onClose, onSuccess }) {
         </button>
 
         <div style={styles.header}>
-          <h2 style={styles.title}>Edit Supplier</h2>
-          <p style={styles.subtitle}>Update details for {supplier.name}</p>
+          <h2 style={styles.title}><T text={"Edit Supplier"} /></h2>
+          <p style={styles.subtitle}><T text={"Update details for "} />{supplier.name}</p>
         </div>
 
         {/* Drop in the reusable form! */}

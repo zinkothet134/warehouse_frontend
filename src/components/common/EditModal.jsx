@@ -1,3 +1,5 @@
+import { useT } from "../../i18n/LanguageContext";
+import { T } from "../../i18n/LanguageContext";
 import React from "react";
 import { X, Edit3 } from "lucide-react";
 
@@ -10,6 +12,7 @@ export default function EditModal({
   error = null,
   children, // 🌟 This allows you to pass custom inputs inside the modal!
 }) {
+  const t = useT();
   if (!isOpen) return null;
 
   return (
@@ -40,10 +43,9 @@ export default function EditModal({
             disabled={loading}
             style={styles.cancelButton}
           >
-            Cancel
-          </button>
+            <T text={"Cancel"} /></button>
           <button onClick={onSave} disabled={loading} style={styles.saveButton}>
-            {loading ? "Saving..." : "Save Changes"}
+            {t(loading ? "Saving..." : "Save Changes")}
           </button>
         </div>
       </div>

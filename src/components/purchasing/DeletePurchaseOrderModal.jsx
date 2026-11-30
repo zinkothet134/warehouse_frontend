@@ -1,3 +1,4 @@
+import { T } from "../../i18n/LanguageContext";
 import { useState, useEffect } from "react";
 import { AlertTriangle, Loader2, X } from "lucide-react";
 import api from "../../libs/api";
@@ -44,9 +45,9 @@ export default function DeletePurchaseOrderModal({
           <AlertTriangle size={32} color="#dc2626" />
         </div>
 
-        <h2 style={styles.title}>Delete Order?</h2>
+        <h2 style={styles.title}><T text={"Delete Order?"} /></h2>
         <p style={styles.description}>
-          This will permanently delete <strong>PO #{order.id}</strong>.
+          <T text={"This will permanently delete"} /><strong><T text={"PO #"} />{order.id}</strong>.
         </p>
 
         {error && <div style={styles.errorBox}>{error}</div>}
@@ -57,8 +58,7 @@ export default function DeletePurchaseOrderModal({
             disabled={loading}
             style={styles.cancelButton}
           >
-            Cancel
-          </button>
+            <T text={"Cancel"} /></button>
           <button
             onClick={handleDelete}
             disabled={loading}

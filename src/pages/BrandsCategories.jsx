@@ -1,14 +1,20 @@
+import { T, useT } from "../i18n/LanguageContext";
 // src/pages/BrandsCategories.jsx
 import React, { useState, useEffect } from "react";
 import api from "../libs/api";
 import AttributeCard from "../components/common/AttributeCard";
+import DeleteConfirmModal from "../components/common/DeleteConfirmModal";
 
 export default function BrandsCategories() {
+  const t = useT();
   const [brands, setBrands] = useState([]);
   const [categories, setCategories] = useState([]);
   const [newBrand, setNewBrand] = useState("");
   const [newCategory, setNewCategory] = useState("");
   const [loading, setLoading] = useState(true);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState(null);
 
   useEffect(() => {
     fetchData();
@@ -52,13 +58,43 @@ export default function BrandsCategories() {
     }
   };
 
-  const handleDelete = async (endpoint, id) => {
-    if (!window.confirm("Are you sure you want to delete this item?")) return;
+  // Open a branded confirmation modal instead of the browser confirm dialog.
+  const requestDelete = (endpoint, id, type, items) => {
+    const selected = items.find((item) => String(item.id) === String(id));
+    setDeleteError(null);
+    setDeleteTarget({
+      endpoint,
+      id,
+      type,
+      name: selected?.name || `#${id}`,
+    });
+  };
+
+  const closeDeleteModal = () => {
+    if (isDeleting) return;
+    setDeleteTarget(null);
+    setDeleteError(null);
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget || isDeleting) return;
+    setIsDeleting(true);
+    setDeleteError(null);
+
     try {
-      await api.delete(`${endpoint}${id}/`);
-      fetchData();
+      await api.delete(`${deleteTarget.endpoint}${deleteTarget.id}/`);
+      await fetchData();
+      setDeleteTarget(null);
     } catch (err) {
-      alert("Error deleting item. It might be attached to existing products.");
+      const detail = err.response?.data?.detail;
+      // The modal stays open if the server rejects the deletion.
+      setDeleteError(
+        typeof detail === "string"
+          ? detail
+          : t("Unable to delete this item. It may be used by existing products."),
+      );
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -73,11 +109,9 @@ export default function BrandsCategories() {
     >
       <div style={{ marginBottom: "40px" }}>
         <h1 style={{ fontSize: "28px", color: "#1a1a1a", marginBottom: "8px" }}>
-          Product Attributes
-        </h1>
+          <T text={"Product Attributes"} /></h1>
         <p style={{ color: "#666" }}>
-          Manage your catalog structure, brands, and categories here.
-        </p>
+          <T text={"Manage your catalog structure, brands, and categories here."} /></p>
       </div>
 
       <div
@@ -89,18 +123,20 @@ export default function BrandsCategories() {
       >
         {/* Attribute Card Component */}
         <AttributeCard
-          title="Brands"
+          title={t("Brands")}
           icon="🏷️"
           items={brands}
           inputValue={newBrand}
           setInputValue={setNewBrand}
           onAdd={() => handleAdd("products/brands/", newBrand, setNewBrand)}
           onEdit={(id, newName) => handleEdit("products/brands/", id, newName)}
-          onDelete={(id) => handleDelete("products/brands/", id)}
+          onDelete={(id) =>
+            requestDelete("products/brands/", id, t("Brand"), brands)
+          }
         />
 
         <AttributeCard
-          title="Categories"
+          title={t("Categories")}
           icon="📁"
           items={categories}
           inputValue={newCategory}
@@ -111,9 +147,21 @@ export default function BrandsCategories() {
           onEdit={(id, newName) =>
             handleEdit("products/categories/", id, newName)
           }
-          onDelete={(id) => handleDelete("products/categories/", id)}
+          onDelete={(id) =>
+            requestDelete("products/categories/", id, t("Category"), categories)
+          }
         />
       </div>
+
+      <DeleteConfirmModal
+        isOpen={Boolean(deleteTarget)}
+        onClose={closeDeleteModal}
+        onConfirm={confirmDelete}
+        itemName={deleteTarget?.name || ""}
+        itemType={deleteTarget?.type || ""}
+        loading={isDeleting}
+        error={deleteError}
+      />
     </div>
   );
 }

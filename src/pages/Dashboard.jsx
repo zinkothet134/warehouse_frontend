@@ -1,3 +1,7 @@
+import { T, useT, useLanguage } from "../i18n/LanguageContext";
+import { jwtDecode } from "jwt-decode";
+import { Link } from "react-router-dom";
+import { exportBusinessReport, fetchFinanceSnapshot, summariseFinances } from "../utils/dashboardReports";
 import { useEffect, useMemo, useState } from "react";
 import {
   Bar,
@@ -24,6 +28,12 @@ import {
   ShoppingBag,
   Store,
   TrendingUp,
+  Wallet,
+  HandCoins,
+  Landmark,
+  Download,
+  RefreshCw,
+  AlertTriangle,
 } from "lucide-react";
 import api from "../libs/api";
 
@@ -57,11 +67,9 @@ const EMPTY_ANALYTICS = {
 };
 
 const formatMoney = (value) =>
-  new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-    maximumFractionDigits: 0,
-  }).format(Number(value || 0));
+  `${new Intl.NumberFormat("en-US", {
+    minimumFractionDigits: 0, maximumFractionDigits: 2,
+  }).format(Number(value || 0))} MMK`;
 
 const formatNumber = (value) =>
   new Intl.NumberFormat("en-US").format(Number(value || 0));
@@ -141,7 +149,7 @@ function MetricCard({ label, value, icon, helper, change, tone, isMobile }) {
             {Math.abs(Number(change)).toFixed(1)}%
           </span>
 
-          <span style={styles.metricHelper}>vs previous period</span>
+          <span style={styles.metricHelper}><T text={"vs previous period"} /></span>
         </div>
       ) : (
         <span style={styles.metricHelper}>{helper}</span>
@@ -160,7 +168,51 @@ function EmptyChart({ message }) {
 }
 
 export default function Dashboard() {
+  const t = useT();
+  const { language } = useLanguage();
+  const tx = (en, my) => language === "my" ? my : en;
   const { isMobile, isSmallMobile } = useScreenSize();
+  const [finance, setFinance] = useState(null);
+  const [financeLoading, setFinanceLoading] = useState(true);
+  const [financeError, setFinanceError] = useState("");
+  const [financeRefresh, setFinanceRefresh] = useState(0);
+  const [exporting, setExporting] = useState("");
+  const [exportNotice, setExportNotice] = useState("");
+
+  const isAdmin = useMemo(() => {
+    try {
+      const token = localStorage.getItem("access");
+      return Boolean(token && jwtDecode(token).role === "ADMIN");
+    } catch { return false; }
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    setFinanceLoading(true);
+    setFinanceError("");
+    fetchFinanceSnapshot().then((data) => {
+      if (mounted) setFinance(summariseFinances(data));
+    }).catch((e) => {
+      console.error("Unable to retrieve full receivables/payables:", e);
+      if (mounted) { setFinance(null); setFinanceError(e.message || "Financial data unavailable."); }
+    }).finally(() => { if (mounted) setFinanceLoading(false); });
+    return () => { mounted = false; };
+  }, [financeRefresh]);
+
+  const handleReport = async (kind) => {
+    if (!isAdmin || exporting) return;
+    setExporting(kind);
+    setExportNotice("");
+    try {
+      const filename = await exportBusinessReport(kind);
+      setExportNotice(tx(`Downloaded ${filename}`, `ဒေါင်းလုဒ် ပြီးပါပြီ — ${filename}`));
+    } catch (e) {
+      console.error("Excel export failed:", e);
+      setExportNotice(tx(`Export failed: ${e.message}`, `Excel ထုတ်ယူမှု မအောင်မြင်ပါ — ${e.message}`));
+    } finally {
+      setExporting("");
+    }
+  };
 
   const [range, setRange] = useState("30d");
   const [analytics, setAnalytics] = useState(EMPTY_ANALYTICS);
@@ -305,7 +357,7 @@ export default function Dashboard() {
         }}
       >
         <div style={{ minWidth: 0 }}>
-          <p style={styles.eyebrow}>Business performance</p>
+          <p style={styles.eyebrow}><T text={"Business performance"} /></p>
 
           <h1
             style={{
@@ -313,8 +365,7 @@ export default function Dashboard() {
               ...(isMobile ? styles.titleMobile : {}),
             }}
           >
-            Sales dashboard
-          </h1>
+            <T text={"Sales dashboard"} /></h1>
 
           <p
             style={{
@@ -322,9 +373,7 @@ export default function Dashboard() {
               ...(isMobile ? styles.subtitleMobile : {}),
             }}
           >
-            Follow retail and wholesale revenue, gross profit, product
-            performance, and daily sales activity.
-          </p>
+            <T text={"Follow retail and wholesale revenue, gross profit, product\n            performance, and daily sales activity."} /></p>
         </div>
 
         <label
@@ -358,7 +407,7 @@ export default function Dashboard() {
         }}
       >
         <MetricCard
-          label="Total sales"
+          label={t("Total sales")}
           value={formatMoney(summary.total_revenue)}
           icon={<CircleDollarSign size={isMobile ? 20 : 22} />}
           change={summary.revenue_change}
@@ -368,7 +417,7 @@ export default function Dashboard() {
         />
 
         <MetricCard
-          label="Retail sales"
+          label={t("Retail sales")}
           value={formatMoney(summary.retail_revenue)}
           icon={<Store size={isMobile ? 20 : 22} />}
           helper="Direct customer purchases"
@@ -377,7 +426,7 @@ export default function Dashboard() {
         />
 
         <MetricCard
-          label="Wholesale sales"
+          label={t("Wholesale sales")}
           value={formatMoney(summary.wholesale_revenue)}
           icon={<ShoppingBag size={isMobile ? 20 : 22} />}
           helper="Bulk and reseller purchases"
@@ -386,7 +435,7 @@ export default function Dashboard() {
         />
 
         <MetricCard
-          label="Gross profit"
+          label={t("Gross profit")}
           value={formatMoney(summary.total_profit)}
           icon={<TrendingUp size={isMobile ? 20 : 22} />}
           helper={`${Number(summary.profit_margin || 0).toFixed(
@@ -397,13 +446,106 @@ export default function Dashboard() {
         />
 
         <MetricCard
-          label="Average order value"
+          label={t("Average order value")}
           value={formatMoney(summary.average_order_value)}
           icon={<Package size={isMobile ? 20 : 22} />}
           helper={`${formatNumber(summary.total_orders)} completed orders`}
           tone={styles.violetIcon}
           isMobile={isMobile}
         />
+      </section>
+
+      {/* Financial balances: all-time snapshots, independent of the sales chart range */}
+      <section style={dashExtras.section} aria-label="Customer and supplier outstanding balances">
+        <div style={dashExtras.headingRow}>
+          <div>
+            <h2 style={dashExtras.sectionHeading}>{tx("Outstanding balances", "ရရန် / ပေးရန် ကျန်ငွေများ")}</h2>
+            <p style={dashExtras.sectionSub}>{tx("All-time balances · not restricted by the sales date filter", "စုစုပေါင်း လက်ကျန်ငွေများ (အထက်ပါ ရက်စွဲ Filter နှင့် မသက်ဆိုင်ပါ)")}</p>
+          </div>
+          <button type="button" style={dashExtras.secondaryButton} onClick={() => setFinanceRefresh((n) => n + 1)} disabled={financeLoading}>
+            <RefreshCw size={16} /> {tx("Refresh balances", "ကျန်ငွေများ ပြန်ဖတ်ရန်")}
+          </button>
+        </div>
+        {financeError && <div style={styles.errorBanner} role="alert">{tx("Could not load complete outstanding records:", "ကျန်ငွေစာရင်းအပြည့်အစုံ ဖတ်မရပါ —")} {financeError}</div>}
+        <div style={dashExtras.financialGrid}>
+          <div style={dashExtras.balanceCard}>
+            <span style={dashExtras.kpiLabel}><HandCoins size={17} /> {tx("Customers owe us", "ဝယ်ယူသူများထံမှ ရရန်ကျန်ငွေ")}</span>
+            <strong style={dashExtras.kpiValue}>{financeLoading || !finance ? "—" : formatMoney(finance.customerOutstanding)}</strong>
+            <span style={dashExtras.muted}>{finance && !financeLoading ? `${finance.overdueCustomerCount} ${tx("overdue orders", "ရက်ကျော်အော်ဒါ")}` : tx("Verifying balances...", "ကျန်ငွေများ စစ်ဆေးနေသည်...")}</span>
+          </div>
+          <div style={dashExtras.balanceCard}>
+            <span style={dashExtras.kpiLabel}><Wallet size={17} /> {tx("We owe suppliers", "ပစ္စည်းပေးသွင်းသူများအား ပေးရန်ကျန်ငွေ")}</span>
+            <strong style={dashExtras.kpiValue}>{financeLoading || !finance ? "—" : formatMoney(finance.supplierOutstanding)}</strong>
+            <span style={dashExtras.muted}>{finance && !financeLoading ? `${finance.overdueSupplierCount} ${tx("overdue purchase orders", "ရက်ကျော်ဝယ်ယူမှုအော်ဒါ")}` : tx("Verifying balances...", "ကျန်ငွေများ စစ်ဆေးနေသည်...")}</span>
+          </div>
+          <div style={dashExtras.balanceCard}>
+            <span style={dashExtras.kpiLabel}><Landmark size={17} /> {tx("Net receivable position", "ရရန်နှင့် ပေးရန် ကွာခြားချက်")}</span>
+            <strong style={{...dashExtras.kpiValue, color: finance && finance.netPosition < 0 ? "#b91c1c" : "#0f766e"}}>{financeLoading || !finance ? "—" : formatMoney(finance.netPosition)}</strong>
+            <span style={dashExtras.muted}>{tx("Receivables minus payables (not cash in hand)", "ရရန်မှ ပေးရန်နုတ်ထားခြင်း (လက်ထဲရှိငွေ မဟုတ်ပါ)")}</span>
+          </div>
+        </div>
+        {finance && !financeLoading && (
+          <>
+            <div style={dashExtras.noticeRow}>
+              <AlertTriangle size={17} color="#b45309" />
+              <span>{tx("Overdue customer balances:", "ရက်ကျော် ဝယ်ယူသူရရန်ငွေ:")} <strong>{formatMoney(finance.overdueCustomerAmount)}</strong> · {tx("Overdue supplier balances:", "ရက်ကျော် ပေးသွင်းသူပေးရန်ငွေ:")} <strong>{formatMoney(finance.overdueSupplierAmount)}</strong></span>
+            </div>
+            {(finance.unverifiedSales > 0 || finance.unverifiedPurchases > 0) && (
+              <p style={dashExtras.warning}>{tx("Unverified legacy records excluded from balances:", "မစစ်ဆေးရသေးသော အဟောင်းစာရင်းများကို ကျန်ငွေထဲ မထည့်ထားပါ:")} {finance.unverifiedSales} {tx("sales", "အရောင်း")}, {finance.unverifiedPurchases} {tx("purchases", "ဝယ်ယူမှု")}</p>
+            )}
+            <div style={dashExtras.dueGrid}>
+              <div style={dashExtras.duePanel}>
+                <h3 style={dashExtras.smallHeading}>{tx("Largest unpaid customer orders", "အများဆုံးရရန်ကျန်သော အရောင်းအော်ဒါများ")}</h3>
+                {finance.dueCustomers.length === 0 ? <p style={dashExtras.muted}>{tx("No verified unpaid sales.", "အတည်ပြုပြီး မချေရသေးသော အရောင်းမရှိပါ။")}</p> : finance.dueCustomers.map((o) => (
+                  <div key={o.id} style={dashExtras.dueRow}>
+                    <span style={dashExtras.dueName}>{o.customer_name || tx("Walk-in customer", "ဝယ်သူအမည်မဖော်ပြထား")}</span>
+                    <span style={dashExtras.dueAmount}>{formatMoney(o.balance_due)}</span>
+                  </div>
+                ))}
+                <Link to="/orders" style={dashExtras.pageLink}>{tx("Open order history", "အရောင်းမှတ်တမ်းဖွင့်ရန်")}</Link>
+              </div>
+              <div style={dashExtras.duePanel}>
+                <h3 style={dashExtras.smallHeading}>{tx("Largest unpaid purchase orders", "အများဆုံးပေးရန်ကျန်သော ဝယ်ယူမှုအော်ဒါများ")}</h3>
+                {finance.dueSuppliers.length === 0 ? <p style={dashExtras.muted}>{tx("No verified unpaid purchases.", "အတည်ပြုပြီး မချေရသေးသော ဝယ်ယူမှုမရှိပါ။")}</p> : finance.dueSuppliers.map((o) => (
+                  <div key={o.id} style={dashExtras.dueRow}>
+                    <span style={dashExtras.dueName}>{o.supplier_name || `PO #${o.id}`}</span>
+                    <span style={dashExtras.dueAmount}>{formatMoney(o.balance_due)}</span>
+                  </div>
+                ))}
+                <Link to="/purchasing/purchase-orders" style={dashExtras.pageLink}>{tx("Open purchase orders", "ဝယ်ယူမှုအော်ဒါများ ဖွင့်ရန်")}</Link>
+              </div>
+            </div>
+          </>
+        )}
+      </section>
+
+      {/* Exports are generated on demand from every page of tenant-scoped API data. */}
+      <section style={dashExtras.section} aria-label="Excel reports">
+        <div style={dashExtras.headingRow}>
+          <div>
+            <h2 style={dashExtras.sectionHeading}>{tx("Excel report downloads", "Excel အစီရင်ခံစာ ထုတ်ယူရန်")}</h2>
+            <p style={dashExtras.sectionSub}>{tx("All available records · separate .xlsx workbooks for each report", "ရရှိနိုင်သော စာရင်းအားလုံးကို Excel ဖိုင်အဖြစ် ထုတ်ယူရန်")}</p>
+          </div>
+          <Download size={21} color="#2563eb" />
+        </div>
+        {isAdmin ? (
+          <div style={dashExtras.exportGrid}>
+            {[
+              ["orders", "Sales Order History", "အရောင်းမှတ်တမ်း"],
+              ["purchases", "Purchase Order History", "ဝယ်ယူမှုမှတ်တမ်း"],
+              ["outstanding", "Outstanding Balances", "ရရန် / ပေးရန် ကျန်ငွေ"],
+              ["returns", "Supplier Returns", "ပစ္စည်းပြန်အပ်မှုမှတ်တမ်း"],
+              ["contacts", "Customer Names & Phones", "ဝယ်ယူသူအမည်နှင့် ဖုန်းနံပါတ်များ"],
+            ].map(([kind, en, my]) => (
+              <button type="button" key={kind} style={dashExtras.exportButton} disabled={Boolean(exporting)} onClick={() => handleReport(kind)}>
+                {exporting === kind ? <RefreshCw size={17} /> : <Download size={17} />}
+                <span>{exporting === kind ? tx("Preparing Excel...", "Excel ပြုလုပ်နေသည်...") : tx(en, my)}</span>
+              </button>
+            ))}
+          </div>
+        ) : <p style={dashExtras.muted}>{tx("Report downloads are shown to business Admin users only.", "Excel အစီရင်ခံစာ ထုတ်ယူရန် လုပ်ငန်း Admin ဖြစ်ရပါမည်။")}</p>}
+        {exportNotice && <p style={dashExtras.exportMessage} role="status">{exportNotice}</p>}
+        <p style={dashExtras.finePrint}>{tx("Returns report lists requests and dispatches, not supplier refunds or approved credits. Excel files may contain private contact details.", "ပြန်အပ်မှုအစီရင်ခံစာတွင် ပြန်အပ်ရန်တောင်းဆိုမှုနှင့် ပို့ဆောင်မှုသာပါပြီး supplier refund/credit မပါပါ။ Excel ဖိုင်များတွင် ကိုယ်ရေးအချက်အလက်များ ပါဝင်နိုင်သည်။")}</p>
       </section>
 
       <section
@@ -425,18 +567,17 @@ export default function Dashboard() {
             }}
           >
             <div>
-              <h2 style={styles.chartTitle}>Revenue trend</h2>
+              <h2 style={styles.chartTitle}><T text={"Revenue trend"} /></h2>
               <p style={styles.chartDescription}>
-                Daily retail and wholesale revenue over time.
-              </p>
+                <T text={"Daily retail and wholesale revenue over time."} /></p>
             </div>
 
-            {!isSmallMobile && <span style={styles.tag}>Time series</span>}
+            {!isSmallMobile && <span style={styles.tag}><T text={"Time series"} /></span>}
           </div>
 
           <div style={{ ...styles.largeChartArea, height: chartHeight }}>
-            {loading ? (
-              <div style={styles.loadingText}>Loading revenue trend...</div>
+            {t(loading ? (
+              <div style={styles.loadingText}><T text={"Loading revenue trend..."} /></div>
             ) : revenueTrend.length === 0 ? (
               <EmptyChart message="No revenue data for this period." />
             ) : (
@@ -464,7 +605,7 @@ export default function Dashboard() {
                       fontSize: isMobile ? 10 : 12,
                     }}
                     tickFormatter={(value) =>
-                      isMobile ? `$${value}` : formatMoney(value)
+                      isMobile ? new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(value) : formatMoney(value)
                     }
                   />
 
@@ -503,7 +644,7 @@ export default function Dashboard() {
                   />
                 </LineChart>
               </ResponsiveContainer>
-            )}
+            ))}
           </div>
         </article>
 
@@ -515,14 +656,14 @@ export default function Dashboard() {
         >
           <div style={styles.chartHeader}>
             <div>
-              <h2 style={styles.chartTitle}>Sales mix</h2>
-              <p style={styles.chartDescription}>Revenue share by sale type.</p>
+              <h2 style={styles.chartTitle}><T text={"Sales mix"} /></h2>
+              <p style={styles.chartDescription}><T text={"Revenue share by sale type."} /></p>
             </div>
           </div>
 
           <div style={{ ...styles.pieChartArea, height: chartHeight }}>
-            {loading ? (
-              <div style={styles.loadingText}>Loading sales mix...</div>
+            {t(loading ? (
+              <div style={styles.loadingText}><T text={"Loading sales mix..."} /></div>
             ) : salesMix.length === 0 ? (
               <EmptyChart message="No retail or wholesale mix available." />
             ) : (
@@ -558,7 +699,7 @@ export default function Dashboard() {
                   />
                 </PieChart>
               </ResponsiveContainer>
-            )}
+            ))}
           </div>
         </article>
       </section>
@@ -577,20 +718,19 @@ export default function Dashboard() {
             }}
           >
             <div>
-              <h2 style={styles.chartTitle}>Gross profit trend</h2>
+              <h2 style={styles.chartTitle}><T text={"Gross profit trend"} /></h2>
               <p style={styles.chartDescription}>
-                Daily gross profit from retail and wholesale sales.
-              </p>
+                <T text={"Daily gross profit from retail and wholesale sales."} /></p>
             </div>
 
             {!isSmallMobile && (
-              <span style={styles.profitTag}>Profit analysis</span>
+              <span style={styles.profitTag}><T text={"Profit analysis"} /></span>
             )}
           </div>
 
           <div style={{ ...styles.largeChartArea, height: chartHeight }}>
-            {loading ? (
-              <div style={styles.loadingText}>Loading profit trend...</div>
+            {t(loading ? (
+              <div style={styles.loadingText}><T text={"Loading profit trend..."} /></div>
             ) : profitTrend.length === 0 ? (
               <EmptyChart message="No profit data available for this period." />
             ) : (
@@ -618,7 +758,7 @@ export default function Dashboard() {
                       fontSize: isMobile ? 10 : 12,
                     }}
                     tickFormatter={(value) =>
-                      isMobile ? `$${value}` : formatMoney(value)
+                      isMobile ? new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(value) : formatMoney(value)
                     }
                   />
 
@@ -657,7 +797,7 @@ export default function Dashboard() {
                   />
                 </LineChart>
               </ResponsiveContainer>
-            )}
+            ))}
           </div>
         </article>
       </section>
@@ -676,10 +816,9 @@ export default function Dashboard() {
         >
           <div style={styles.chartHeader}>
             <div>
-              <h2 style={styles.chartTitle}>Top products by revenue</h2>
+              <h2 style={styles.chartTitle}><T text={"Top products by revenue"} /></h2>
               <p style={styles.chartDescription}>
-                Products with the strongest sales value.
-              </p>
+                <T text={"Products with the strongest sales value."} /></p>
             </div>
           </div>
 
@@ -689,8 +828,8 @@ export default function Dashboard() {
               height: isSmallMobile ? "260px" : isMobile ? "280px" : "285px",
             }}
           >
-            {loading ? (
-              <div style={styles.loadingText}>Loading products...</div>
+            {t(loading ? (
+              <div style={styles.loadingText}><T text={"Loading products..."} /></div>
             ) : topProducts.length === 0 ? (
               <EmptyChart message="No product ranking available." />
             ) : (
@@ -711,7 +850,7 @@ export default function Dashboard() {
                       fontSize: isMobile ? 10 : 12,
                     }}
                     tickFormatter={(value) =>
-                      isMobile ? `$${value}` : formatMoney(value)
+                      isMobile ? new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(value) : formatMoney(value)
                     }
                   />
 
@@ -740,7 +879,7 @@ export default function Dashboard() {
                   />
                 </BarChart>
               </ResponsiveContainer>
-            )}
+            ))}
           </div>
         </article>
 
@@ -752,10 +891,9 @@ export default function Dashboard() {
         >
           <div style={styles.chartHeader}>
             <div>
-              <h2 style={styles.chartTitle}>Order volume</h2>
+              <h2 style={styles.chartTitle}><T text={"Order volume"} /></h2>
               <p style={styles.chartDescription}>
-                Number of completed orders per day.
-              </p>
+                <T text={"Number of completed orders per day."} /></p>
             </div>
           </div>
 
@@ -765,8 +903,8 @@ export default function Dashboard() {
               height: isSmallMobile ? "250px" : isMobile ? "270px" : "285px",
             }}
           >
-            {loading ? (
-              <div style={styles.loadingText}>Loading order volume...</div>
+            {t(loading ? (
+              <div style={styles.loadingText}><T text={"Loading order volume..."} /></div>
             ) : orderVolume.length === 0 ? (
               <EmptyChart message="No order-volume data for this period." />
             ) : (
@@ -809,7 +947,7 @@ export default function Dashboard() {
                   />
                 </BarChart>
               </ResponsiveContainer>
-            )}
+            ))}
           </div>
         </article>
       </section>
@@ -828,14 +966,10 @@ export default function Dashboard() {
 
         <div>
           <strong style={styles.insightTitle}>
-            Why profit analysis matters
-          </strong>
+            <T text={"Why profit analysis matters"} /></strong>
 
           <p style={styles.insightText}>
-            Revenue shows how much you sold, while gross profit shows how much
-            money remains after product cost. This helps you compare whether
-            retail or wholesale sales are more profitable.
-          </p>
+            <T text={"Revenue shows how much you sold, while gross profit shows how much\n            money remains after product cost. This helps you compare whether\n            retail or wholesale sales are more profitable."} /></p>
         </div>
       </section>
     </main>
@@ -1215,4 +1349,31 @@ const styles = {
     fontSize: "13px",
     lineHeight: 1.55,
   },
+};
+
+
+const dashExtras = {
+  section: { padding: "22px", borderRadius: 18, background: "#fff", border: "1px solid #e5eaf2", marginBottom: 18, boxShadow: "0 8px 18px rgba(15,23,42,.035)" },
+  headingRow: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 14, flexWrap: "wrap", marginBottom: 18 },
+  sectionHeading: { margin: 0, fontSize: 19, color: "#0f172a" },
+  sectionSub: { margin: "5px 0 0", color: "#64748b", fontSize: 12, lineHeight: 1.5 },
+  secondaryButton: { display: "inline-flex", alignItems: "center", gap: 7, borderRadius: 9, border: "1px solid #dbe3ef", background: "#f8fafc", padding: "9px 12px", fontWeight: 650, color: "#334155", cursor: "pointer" },
+  financialGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 235px), 1fr))", gap: 12 },
+  balanceCard: { border: "1px solid #e2e8f0", borderRadius: 13, padding: 16, background: "#fafcff", display: "flex", flexDirection: "column", gap: 8, minWidth: 0 },
+  kpiLabel: { display: "flex", alignItems: "center", gap: 7, color: "#475569", fontSize: 13, fontWeight: 700 },
+  kpiValue: { color: "#0f172a", fontSize: 23, overflowWrap: "anywhere" },
+  muted: { color: "#64748b", fontSize: 12, lineHeight: 1.5 },
+  noticeRow: { display: "flex", alignItems: "center", gap: 9, flexWrap: "wrap", marginTop: 13, fontSize: 13, color: "#7c4a03", padding: 12, borderRadius: 9, background: "#fffbeb" },
+  warning: { color: "#92400e", fontSize: 12, margin: "10px 0 0" },
+  dueGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 290px), 1fr))", gap: 14, marginTop: 15 },
+  duePanel: { borderRadius: 12, border: "1px solid #e2e8f0", padding: 15, minWidth: 0 },
+  smallHeading: { margin: "0 0 12px", fontSize: 15 },
+  dueRow: { display: "flex", justifyContent: "space-between", gap: 10, padding: "8px 0", borderBottom: "1px solid #f1f5f9", fontSize: 12 },
+  dueName: { minWidth: 0, overflowWrap: "anywhere", color: "#334155" },
+  dueAmount: { fontWeight: 800, whiteSpace: "nowrap" },
+  pageLink: { display: "inline-block", color: "#2563eb", fontSize: 12, fontWeight: 700, marginTop: 12, textDecoration: "none" },
+  exportGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 210px), 1fr))", gap: 10 },
+  exportButton: { display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 9, padding: "14px 11px", border: "1px solid #cbd5e1", borderRadius: 11, background: "#eff6ff", color: "#1d4ed8", cursor: "pointer", fontSize: 12, fontWeight: 750, textAlign: "center" },
+  exportMessage: { padding: 12, background: "#eff6ff", borderRadius: 9, color: "#1e40af", fontSize: 12, marginTop: 12, overflowWrap: "anywhere" },
+  finePrint: { margin: "14px 0 0", color: "#64748b", fontSize: 11, lineHeight: 1.6 },
 };

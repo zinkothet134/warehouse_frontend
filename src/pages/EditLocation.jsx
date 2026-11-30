@@ -1,8 +1,11 @@
+import { useT } from "../i18n/LanguageContext";
+import { T } from "../i18n/LanguageContext";
 import React, { useState, useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import api from "../libs/api";
 
 export default function EditLocation() {
+  const t = useT();
   const navigate = useNavigate();
   const { id } = useParams(); // Extract the location ID from the URL
 
@@ -70,17 +73,16 @@ export default function EditLocation() {
   };
 
   if (loading) {
-    return <div style={styles.center}>Loading location details...</div>;
+    return <div style={styles.center}><T text={"Loading location details..."} /></div>;
   }
 
   return (
     <div style={styles.page}>
       <div style={styles.header}>
         <div>
-          <h1 style={styles.pageTitle}>Edit Warehouse Location</h1>
+          <h1 style={styles.pageTitle}><T text={"Edit Warehouse Location"} /></h1>
           <p style={styles.subtitle}>
-            Update details or change the status of this storage zone.
-          </p>
+            <T text={"Update details or change the status of this storage zone."} /></p>
         </div>
       </div>
 
@@ -88,11 +90,11 @@ export default function EditLocation() {
 
       <form onSubmit={handleSubmit} style={styles.formCard}>
         <div style={styles.section}>
-          <h3 style={styles.sectionTitle}>Location Details</h3>
+          <h3 style={styles.sectionTitle}><T text={"Location Details"} /></h3>
 
           <div style={styles.grid}>
             <div>
-              <label style={styles.label}>Location Name</label>
+              <label style={styles.label}><T text={"Location Name"} /></label>
               <input
                 type="text"
                 name="name"
@@ -104,7 +106,7 @@ export default function EditLocation() {
             </div>
 
             <div>
-              <label style={styles.label}>Zone / Region</label>
+              <label style={styles.label}><T text={"Zone / Region"} /></label>
               <input
                 type="text"
                 name="zone"
@@ -116,7 +118,7 @@ export default function EditLocation() {
           </div>
 
           <div style={{ marginTop: "16px" }}>
-            <label style={styles.label}>Physical Address</label>
+            <label style={styles.label}><T text={"Physical Address"} /></label>
             <textarea
               name="address"
               value={formData.address}
@@ -146,8 +148,7 @@ export default function EditLocation() {
               htmlFor="is_active"
               style={{ ...styles.label, marginBottom: 0, cursor: "pointer" }}
             >
-              Active Location (Available for receiving stock)
-            </label>
+              <T text={"Active Location (Available for receiving stock)"} /></label>
           </div>
         </div>
 
@@ -157,10 +158,9 @@ export default function EditLocation() {
             onClick={() => navigate("/inventory/locations")}
             style={styles.cancelBtn}
           >
-            Cancel
-          </button>
+            <T text={"Cancel"} /></button>
           <button type="submit" disabled={submitting} style={styles.submitBtn}>
-            {submitting ? "Updating..." : "Update Location"}
+            {t(submitting ? "Updating..." : "Update Location")}
           </button>
         </div>
       </form>

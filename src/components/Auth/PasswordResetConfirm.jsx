@@ -1,8 +1,10 @@
+import { T, useT } from "../../i18n/LanguageContext";
 import React, { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import api from "../../libs/api";
 
 export default function PasswordResetConfirm() {
+  const t = useT();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -27,12 +29,11 @@ export default function PasswordResetConfirm() {
             <div style={{ ...styles.logoCircle, background: "#fef2f2" }}>
               <span style={styles.logoIcon}>⚠️</span>
             </div>
-            <h2 style={styles.title}>Missing Information</h2>
-            <p style={styles.subtitle}>We don't know which account to reset.</p>
+            <h2 style={styles.title}><T text={"Missing Information"} /></h2>
+            <p style={styles.subtitle}><T text={"We don't know which account to reset."} /></p>
           </div>
           <Link to="/forgot-password" style={styles.primaryLinkBtn}>
-            Click here to start over
-          </Link>
+            <T text={"Click here to start over"} /></Link>
         </div>
       </div>
     );
@@ -85,9 +86,9 @@ export default function PasswordResetConfirm() {
               <div style={styles.logoCircle}>
                 <span style={styles.logoIcon}>📩</span>
               </div>
-              <h2 style={styles.title}>Check Your Email</h2>
+              <h2 style={styles.title}><T text={"Check Your Email"} /></h2>
               <p style={styles.subtitle}>
-                We sent a 6-digit code to{" "}
+                <T text={"We sent a 6-digit code to"} />{" "}
                 <strong style={{ color: "#0f172a" }}>{userEmail}</strong>.
               </p>
             </div>
@@ -113,8 +114,7 @@ export default function PasswordResetConfirm() {
               </div>
 
               <button type="submit" style={styles.submitBtn}>
-                Verify Code
-              </button>
+                <T text={"Verify Code"} /></button>
             </form>
           </>
         )}
@@ -126,10 +126,9 @@ export default function PasswordResetConfirm() {
               <div style={{ ...styles.logoCircle, background: "#f0fdf4" }}>
                 <span style={styles.logoIcon}>🔐</span>
               </div>
-              <h2 style={styles.title}>Create New Password</h2>
+              <h2 style={styles.title}><T text={"Create New Password"} /></h2>
               <p style={styles.subtitle}>
-                Almost done! Choose a new secure password.
-              </p>
+                <T text={"Almost done! Choose a new secure password."} /></p>
             </div>
 
             {error && (
@@ -145,11 +144,11 @@ export default function PasswordResetConfirm() {
 
             <form onSubmit={handlePasswordSubmit} style={styles.form}>
               <div style={styles.inputGroup}>
-                <label style={styles.label}>New Password</label>
+                <label style={styles.label}><T text={"New Password"} /></label>
                 <div style={styles.passwordWrapper}>
                   <input
                     type={showPassword ? "text" : "password"}
-                    placeholder="Min 8 characters"
+                    placeholder={t("Min 8 characters")}
                     minLength="8"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -163,7 +162,7 @@ export default function PasswordResetConfirm() {
                     style={styles.eyeButton}
                     tabIndex="-1"
                   >
-                    {showPassword ? "Hide" : "Show"}
+                    {t(showPassword ? "Hide" : "Show")}
                   </button>
                 </div>
               </div>
@@ -177,7 +176,7 @@ export default function PasswordResetConfirm() {
                 }}
                 disabled={isSubmitting}
               >
-                {isSubmitting ? "Saving..." : "Save New Password"}
+                {t(isSubmitting ? "Saving..." : "Save New Password")}
               </button>
             </form>
 
@@ -186,8 +185,7 @@ export default function PasswordResetConfirm() {
               style={styles.backBtn}
               disabled={isSubmitting}
             >
-              Wait, I need to fix my code
-            </button>
+              <T text={"Wait, I need to fix my code"} /></button>
           </>
         )}
       </div>

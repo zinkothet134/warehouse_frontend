@@ -1,3 +1,4 @@
+import { T, useT } from "../../i18n/LanguageContext";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Camera, CheckCircle2, Minus, Plus, Search, X } from "lucide-react";
 import api from "../../libs/api";
@@ -8,6 +9,7 @@ export default function SkuScannerModal({
   onClose,
   onAddToCart,
 }) {
+  const t = useT();
   const videoRef = useRef(null);
   const scannerControlsRef = useRef(null);
   const isLookingUpRef = useRef(false);
@@ -209,19 +211,18 @@ export default function SkuScannerModal({
               <div style={styles.cameraIcon}>
                 <Camera size={20} />
               </div>
-              <h2 style={styles.title}>Scan product</h2>
+              <h2 style={styles.title}><T text={"Scan product"} /></h2>
             </div>
 
             <p style={styles.subtitle}>
-              Scan a barcode or enter the SKU manually.
-            </p>
+              <T text={"Scan a barcode or enter the SKU manually."} /></p>
           </div>
 
           <button
             type="button"
             onClick={handleClose}
             style={styles.closeButton}
-            aria-label="Close scanner"
+            aria-label={t("Close scanner")}
           >
             <X size={20} />
           </button>
@@ -238,13 +239,12 @@ export default function SkuScannerModal({
               />
               <div style={styles.scanFrame} />
               <p style={styles.cameraHint}>
-                Align the barcode inside the frame
-              </p>
+                <T text={"Align the barcode inside the frame"} /></p>
             </div>
 
             <div style={styles.orDivider}>
               <span style={styles.dividerLine} />
-              <span>OR</span>
+              <span><T text={"OR"} /></span>
               <span style={styles.dividerLine} />
             </div>
 
@@ -259,7 +259,7 @@ export default function SkuScannerModal({
                       findVariantBySku(manualSku);
                     }
                   }}
-                  placeholder="Enter SKU manually"
+                  placeholder={t("Enter SKU manually")}
                   style={styles.manualInput}
                 />
               </div>
@@ -273,7 +273,7 @@ export default function SkuScannerModal({
                   opacity: !manualSku.trim() || isSearching ? 0.65 : 1,
                 }}
               >
-                {isSearching ? "Finding..." : "Find"}
+                {t(isSearching ? "Finding..." : "Find")}
               </button>
             </div>
           </>
@@ -281,28 +281,26 @@ export default function SkuScannerModal({
           <div style={styles.productReview}>
             <div style={styles.successRow}>
               <CheckCircle2 size={21} />
-              Product found
-            </div>
+              <T text={"Product found"} /></div>
 
             <div style={styles.productCard}>
               <div>
                 <div style={styles.productName}>
                   {scannedVariant.product_name}
                 </div>
-                <div style={styles.sku}>SKU: {scannedVariant.sku}</div>
+                <div style={styles.sku}><T text={"SKU: "} />{scannedVariant.sku}</div>
               </div>
 
               <div style={styles.stockBadge}>
-                {scannedVariant.stock || 0} in stock
-              </div>
+                {scannedVariant.stock || 0} <T text={"in stock"} /></div>
             </div>
 
             <div style={styles.productInfo}>
               <span>{scannedVariant.color}</span>
-              <span>Size {scannedVariant.size}</span>
+              <span><T text={"Size "} />{scannedVariant.size}</span>
             </div>
 
-            <div style={styles.sectionLabel}>Sale type</div>
+            <div style={styles.sectionLabel}><T text={"Sale type"} /></div>
 
             <div style={styles.modeGrid}>
               <button
@@ -313,7 +311,7 @@ export default function SkuScannerModal({
                   ...(saleMode === "RETAIL" ? styles.modeButtonActive : {}),
                 }}
               >
-                <span>Retail</span>
+                <span><T text={"Retail"} /></span>
                 <strong>
                   ${Number(scannedVariant.retail_price).toFixed(2)}
                 </strong>
@@ -327,7 +325,7 @@ export default function SkuScannerModal({
                   ...(saleMode === "WHOLESALE" ? styles.modeButtonActive : {}),
                 }}
               >
-                <span>Wholesale</span>
+                <span><T text={"Wholesale"} /></span>
                 <strong>
                   ${Number(scannedVariant.wholesale_price).toFixed(2)}
                 </strong>
@@ -336,8 +334,8 @@ export default function SkuScannerModal({
 
             <div style={styles.quantitySection}>
               <div>
-                <div style={styles.sectionLabel}>Quantity</div>
-                <div style={styles.quantityHint}>Maximum: {maxStock}</div>
+                <div style={styles.sectionLabel}><T text={"Quantity"} /></div>
+                <div style={styles.quantityHint}><T text={"Maximum: "} />{maxStock}</div>
               </div>
 
               <div style={styles.quantityControl}>
@@ -376,7 +374,7 @@ export default function SkuScannerModal({
             </div>
 
             <div style={styles.totalBox}>
-              <span>Item total</span>
+              <span><T text={"Item total"} /></span>
               <strong>
                 ${((Number(quantity) || 0) * selectedPrice).toFixed(2)}
               </strong>
@@ -387,16 +385,14 @@ export default function SkuScannerModal({
               onClick={handleAddToCart}
               style={styles.addButton}
             >
-              Add to cart
-            </button>
+              <T text={"Add to cart"} /></button>
 
             <button
               type="button"
               onClick={resetScanner}
               style={styles.scanAnotherButton}
             >
-              Scan another product
-            </button>
+              <T text={"Scan another product"} /></button>
           </div>
         )}
 

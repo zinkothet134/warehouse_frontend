@@ -1,3 +1,4 @@
+import { T, useT } from "../i18n/LanguageContext";
 import React, { useEffect, useState } from "react";
 import { jwtDecode } from "jwt-decode";
 import api from "../libs/api";
@@ -49,6 +50,7 @@ function useScreenSize() {
 }
 
 export default function StaffManagement() {
+  const t = useT();
   const isMobile = useScreenSize();
 
   const [staffList, setStaffList] = useState([]);
@@ -262,12 +264,11 @@ export default function StaffManagement() {
         }}
       >
         <div>
-          <p style={styles.eyebrow}>Access control</p>
-          <h1 style={styles.title}>Staff Management</h1>
+          <p style={styles.eyebrow}><T text={"Access control"} /></p>
+          <h1 style={styles.title}><T text={"Staff Management"} /></h1>
 
           <p style={styles.subtitle}>
-            View and manage system access for your team.
-          </p>
+            <T text={"View and manage system access for your team."} /></p>
         </div>
 
         {isAdmin && (
@@ -280,8 +281,7 @@ export default function StaffManagement() {
             }}
           >
             <UserPlus size={18} />
-            Add New Staff
-          </button>
+            <T text={"Add New Staff"} /></button>
         )}
       </header>
 
@@ -299,18 +299,15 @@ export default function StaffManagement() {
           <ShieldAlert size={20} color="#b45309" style={{ flexShrink: 0 }} />
 
           <p style={{ margin: 0 }}>
-            You have <strong>Read-Only</strong> access. Only administrators can
-            add, edit, or deactivate staff accounts.
-          </p>
+            <T text={"You have"} /><strong><T text={"Read-Only"} /></strong> <T text={"access. Only administrators can\n            add, edit, or deactivate staff accounts."} /></p>
         </div>
       )}
 
       {loading ? (
-        <div style={styles.emptyState}>Loading staff directory...</div>
+        <div style={styles.emptyState}><T text={"Loading staff directory..."} /></div>
       ) : staffList.length === 0 ? (
         <div style={styles.emptyState}>
-          No staff accounts are available yet.
-        </div>
+          <T text={"No staff accounts are available yet."} /></div>
       ) : isMobile ? (
         <section style={styles.mobileCardList}>
           {staffList.map((user) => (
@@ -352,8 +349,7 @@ export default function StaffManagement() {
                     style={styles.editButton}
                   >
                     <Pencil size={16} />
-                    Edit
-                  </button>
+                    <T text={"Edit"} /></button>
 
                   <button
                     type="button"
@@ -361,8 +357,7 @@ export default function StaffManagement() {
                     style={styles.deactivateButton}
                   >
                     <Trash2 size={16} />
-                    Deactivate
-                  </button>
+                    <T text={"Deactivate"} /></button>
                 </div>
               )}
             </article>
@@ -374,15 +369,14 @@ export default function StaffManagement() {
             <table style={styles.table}>
               <thead>
                 <tr>
-                  <th style={styles.th}>User</th>
-                  <th style={styles.th}>Role</th>
-                  <th style={styles.th}>Email</th>
-                  <th style={styles.th}>Phone</th>
+                  <th style={styles.th}><T text={"User"} /></th>
+                  <th style={styles.th}><T text={"Role"} /></th>
+                  <th style={styles.th}><T text={"Email"} /></th>
+                  <th style={styles.th}><T text={"Phone"} /></th>
 
                   {isAdmin && (
                     <th style={{ ...styles.th, textAlign: "right" }}>
-                      Actions
-                    </th>
+                      <T text={"Actions"} /></th>
                   )}
                 </tr>
               </thead>
@@ -417,7 +411,7 @@ export default function StaffManagement() {
                           type="button"
                           onClick={() => handleOpenModal("edit", user)}
                           style={styles.actionBtn}
-                          title="Edit staff member"
+                          title={t("Edit staff member")}
                         >
                           <Pencil size={16} />
                         </button>
@@ -429,7 +423,7 @@ export default function StaffManagement() {
                             ...styles.actionBtn,
                             color: "#dc2626",
                           }}
-                          title="Deactivate staff member"
+                          title={t("Deactivate staff member")}
                         >
                           <Trash2 size={16} />
                         </button>
@@ -453,14 +447,14 @@ export default function StaffManagement() {
           >
             <div style={styles.modalHeader}>
               <h2 style={styles.modalTitle}>
-                {modalMode === "add" ? "Add New Staff" : "Edit Staff Member"}
+                {t(modalMode === "add" ? "Add New Staff" : "Edit Staff Member")}
               </h2>
 
               <button
                 type="button"
                 onClick={handleCloseModal}
                 style={styles.closeBtn}
-                aria-label="Close modal"
+                aria-label={t("Close modal")}
               >
                 <X size={20} />
               </button>
@@ -476,8 +470,7 @@ export default function StaffManagement() {
                 }}
               >
                 <label style={styles.label}>
-                  Username *
-                  <input
+                  <T text={"Username *"} /><input
                     required
                     name="username"
                     value={formData.username}
@@ -487,8 +480,7 @@ export default function StaffManagement() {
                 </label>
 
                 <label style={styles.label}>
-                  Email
-                  <input
+                  <T text={"Email"} /><input
                     type="email"
                     name="email"
                     value={formData.email}
@@ -505,8 +497,7 @@ export default function StaffManagement() {
                 }}
               >
                 <label style={styles.label}>
-                  First Name
-                  <input
+                  <T text={"First Name"} /><input
                     name="first_name"
                     value={formData.first_name}
                     onChange={handleChange}
@@ -515,8 +506,7 @@ export default function StaffManagement() {
                 </label>
 
                 <label style={styles.label}>
-                  Last Name
-                  <input
+                  <T text={"Last Name"} /><input
                     name="last_name"
                     value={formData.last_name}
                     onChange={handleChange}
@@ -532,8 +522,7 @@ export default function StaffManagement() {
                 }}
               >
                 <label style={styles.label}>
-                  System Role *
-                  <select
+                  <T text={"System Role *"} /><select
                     required
                     name="role"
                     value={formData.role}
@@ -549,8 +538,7 @@ export default function StaffManagement() {
                 </label>
 
                 <label style={styles.label}>
-                  Phone Number
-                  <input
+                  <T text={"Phone Number"} /><input
                     name="phone_number"
                     value={formData.phone_number}
                     onChange={handleChange}
@@ -594,8 +582,7 @@ export default function StaffManagement() {
                     ...(isMobile ? styles.fullWidthButton : {}),
                   }}
                 >
-                  Cancel
-                </button>
+                  <T text={"Cancel"} /></button>
 
                 <button
                   type="submit"
@@ -631,14 +618,12 @@ export default function StaffManagement() {
                 <AlertTriangle size={28} color="#dc2626" />
               </div>
 
-              <h3 style={styles.alertTitle}>Deactivate Staff Member?</h3>
+              <h3 style={styles.alertTitle}><T text={"Deactivate Staff Member?"} /></h3>
             </div>
 
             <p style={styles.alertMessage}>
-              Are you sure you want to deactivate{" "}
-              <strong>{userToDelete?.username}</strong>? They will no longer be
-              able to log in, but their historical records will remain safe.
-            </p>
+              <T text={"Are you sure you want to deactivate"} />{" "}
+              <strong>{userToDelete?.username}</strong><T text={"? They will no longer be\n              able to log in, but their historical records will remain safe."} /></p>
 
             <div
               style={{
@@ -657,8 +642,7 @@ export default function StaffManagement() {
                   ...(isMobile ? styles.fullWidthButton : {}),
                 }}
               >
-                Cancel
-              </button>
+                <T text={"Cancel"} /></button>
 
               <button
                 type="button"
@@ -668,8 +652,7 @@ export default function StaffManagement() {
                   ...(isMobile ? styles.fullWidthButton : {}),
                 }}
               >
-                Yes, Deactivate
-              </button>
+                <T text={"Yes, Deactivate"} /></button>
             </div>
           </div>
         </div>

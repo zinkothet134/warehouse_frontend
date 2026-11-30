@@ -1,9 +1,11 @@
+import { T, useT } from "../i18n/LanguageContext";
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../libs/api";
 import ErrorModal from "../components/common/ErrorModal";
 
 export default function AddProduct() {
+  const t = useT();
   const navigate = useNavigate();
 
   const [errorModalOpen, setErrorModalOpen] = useState(false);
@@ -249,23 +251,22 @@ export default function AddProduct() {
       <form onSubmit={handleSubmit}>
         <div style={headerStyle}>
           <div>
-            <h1 style={titleStyle}>Add Product</h1>
+            <h1 style={titleStyle}><T text={"Add Product"} /></h1>
             <p style={subtitleStyle}>
-              Create a product and manage its variants.
-            </p>
+              <T text={"Create a product and manage its variants."} /></p>
           </div>
           <button type="submit" disabled={isSubmitting} style={saveButtonStyle}>
-            {isSubmitting ? "Saving..." : "Save Product"}
+            {t(isSubmitting ? "Saving..." : "Save Product")}
           </button>
         </div>
 
         <section style={cardStyle}>
-          <h2 style={sectionTitle}>Basic Information</h2>
+          <h2 style={sectionTitle}><T text={"Basic Information"} /></h2>
           <div style={{ marginBottom: "16px" }}>
             <InputGroup
-              label="Product Name"
+              label={t("Product Name")}
               name="name"
-              placeholder="e.g., Air Max Alpha"
+              placeholder={t("e.g., Air Max Alpha")}
               value={productData.name}
               onChange={handleProductChange}
             />
@@ -273,14 +274,14 @@ export default function AddProduct() {
 
           <div style={responsiveGrid}>
             <SelectGroup
-              label="Brand"
+              label={t("Brand")}
               name="brand"
               value={productData.brand}
               onChange={handleProductChange}
               options={brands}
             />
             <SelectGroup
-              label="Category"
+              label={t("Category")}
               name="category"
               value={productData.category}
               onChange={handleProductChange}
@@ -288,9 +289,9 @@ export default function AddProduct() {
             />
           </div>
           <InputGroup
-            label="Description"
+            label={t("Description")}
             name="description"
-            placeholder="Product details..."
+            placeholder={t("Product details...")}
             value={productData.description}
             onChange={handleProductChange}
           />
@@ -298,10 +299,9 @@ export default function AddProduct() {
 
         <section style={cardStyle}>
           <div style={variantHeader}>
-            <h2 style={sectionTitle}>Product Variants</h2>
+            <h2 style={sectionTitle}><T text={"Product Variants"} /></h2>
             <button type="button" onClick={addVariant} style={addButton}>
-              + Add Variant
-            </button>
+              <T text={"+ Add Variant"} /></button>
           </div>
 
           {variants.map((variant, index) => (
@@ -330,13 +330,13 @@ export default function AddProduct() {
 
               <div style={responsiveGrid}>
                 <InputGroup
-                  label="SKU (Auto-Generated)"
+                  label={t("SKU (Auto-Generated)")}
                   name="sku"
                   value={variant.sku}
                   disabled
                 />
                 <InputGroup
-                  label="Cost Price"
+                  label={t("Cost Price")}
                   name="cost_price"
                   type="number"
                   min="0"
@@ -345,7 +345,7 @@ export default function AddProduct() {
                   onChange={(e) => handleVariantChange(index, e)}
                 />
                 <InputGroup
-                  label="Wholesale Price"
+                  label={t("Wholesale Price")}
                   name="wholesale_price"
                   type="number"
                   min="0"
@@ -354,7 +354,7 @@ export default function AddProduct() {
                   onChange={(e) => handleVariantChange(index, e)}
                 />
                 <InputGroup
-                  label="Retail Price"
+                  label={t("Retail Price")}
                   name="retail_price"
                   type="number"
                   min="0"
@@ -377,8 +377,7 @@ export default function AddProduct() {
                     onClick={() => removeVariant(index)}
                     style={deleteButton}
                   >
-                    Remove Variant
-                  </button>
+                    <T text={"Remove Variant"} /></button>
                 </div>
               )}
             </div>
@@ -554,11 +553,10 @@ function SelectGroup({ label, options, ...props }) {
         {label}
       </label>
       <select {...props} style={inputStyle}>
-        <option value="">Select...</option>
+        <option value=""><T text={"Select..."} /></option>
         {!Array.isArray(options) || options.length === 0 ? (
           <option value="" disabled>
-            No options available
-          </option>
+            <T text={"No options available"} /></option>
         ) : (
           options.map((item) => (
             <option key={item.id} value={item.id}>

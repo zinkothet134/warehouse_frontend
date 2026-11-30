@@ -1,8 +1,10 @@
+import { T, useT } from "../../i18n/LanguageContext";
 import React, { useState } from "react";
 import api from "../../libs/api";
 import { Link } from "react-router-dom";
 
 export default function Register() {
+  const t = useT();
   const [formData, setFormData] = useState({
     username: "",
     email: "",
@@ -61,8 +63,8 @@ export default function Register() {
           <div style={styles.logoCircle}>
             <span style={styles.logoIcon}>👥</span>
           </div>
-          <h2 style={styles.title}>Register Staff</h2>
-          <p style={styles.subtitle}>Create a new account for your team</p>
+          <h2 style={styles.title}><T text={"Register Staff"} /></h2>
+          <p style={styles.subtitle}><T text={"Create a new account for your team"} /></p>
         </div>
 
         {/* Success / General Error Banners */}
@@ -80,11 +82,11 @@ export default function Register() {
 
         <form onSubmit={handleSubmit} style={styles.form}>
           <div style={styles.inputGroup}>
-            <label style={styles.label}>Username</label>
+            <label style={styles.label}><T text={"Username"} /></label>
             <input
               type="text"
               name="username"
-              placeholder="e.g., john_sales"
+              placeholder={t("e.g., john_sales")}
               value={formData.username}
               onChange={handleChange}
               style={{
@@ -99,11 +101,11 @@ export default function Register() {
           </div>
 
           <div style={styles.inputGroup}>
-            <label style={styles.label}>Email</label>
+            <label style={styles.label}><T text={"Email"} /></label>
             <input
               type="email"
               name="email"
-              placeholder="name@company.com"
+              placeholder={t("name@company.com")}
               value={formData.email}
               onChange={handleChange}
               style={{
@@ -118,7 +120,7 @@ export default function Register() {
           </div>
 
           <div style={styles.inputGroup}>
-            <label style={styles.label}>Password</label>
+            <label style={styles.label}><T text={"Password"} /></label>
             <div style={styles.passwordWrapper}>
               <input
                 type={showPassword ? "text" : "password"}
@@ -138,7 +140,7 @@ export default function Register() {
                 style={styles.eyeButton}
                 tabIndex="-1"
               >
-                {showPassword ? "Hide" : "Show"}
+                {t(showPassword ? "Hide" : "Show")}
               </button>
             </div>
             {errors.password && (
@@ -147,7 +149,7 @@ export default function Register() {
           </div>
 
           <div style={styles.inputGroup}>
-            <label style={styles.label}>Phone Number</label>
+            <label style={styles.label}><T text={"Phone Number"} /></label>
             <input
               type="text"
               name="phone_number"
@@ -166,7 +168,7 @@ export default function Register() {
           </div>
 
           <div style={styles.inputGroup}>
-            <label style={styles.label}>System Role</label>
+            <label style={styles.label}><T text={"System Role"} /></label>
             <select
               name="role"
               value={formData.role}
@@ -174,10 +176,10 @@ export default function Register() {
               style={styles.select}
               disabled={isSubmitting}
             >
-              <option value="ADMIN">Admin</option>
-              <option value="WAREHOUSE">Warehouse Staff</option>
-              <option value="CASHIER">Cashier</option>
-              <option value="SALES">Sales Staff</option>
+              <option value="ADMIN"><T text={"Admin"} /></option>
+              <option value="WAREHOUSE"><T text={"Warehouse Staff"} /></option>
+              <option value="CASHIER"><T text={"Cashier"} /></option>
+              <option value="SALES"><T text={"Sales Staff"} /></option>
             </select>
           </div>
 
@@ -190,16 +192,15 @@ export default function Register() {
             }}
             disabled={isSubmitting}
           >
-            {isSubmitting ? "Registering..." : "Register User"}
+            {t(isSubmitting ? "Registering..." : "Register User")}
           </button>
         </form>
 
         {/* Footer Link */}
         <p style={styles.footerText}>
-          Already have an account?{" "}
+          <T text={"Already have an account?"} />{" "}
           <Link to="/login" style={styles.footerLink}>
-            Login here
-          </Link>
+            <T text={"Login here"} /></Link>
         </p>
       </div>
     </div>

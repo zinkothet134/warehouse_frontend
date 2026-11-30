@@ -1,3 +1,4 @@
+import { T } from "../../i18n/LanguageContext";
 import React from "react";
 import AttributeItem from "./AttributeItem";
 
@@ -26,13 +27,12 @@ export default function AttributeCard({
           style={styles.input}
         />
         <button onClick={onAdd} style={styles.addBtn}>
-          Add
-        </button>
+          <T text={"Add"} /></button>
       </div>
 
       <div style={styles.listContainer}>
         {!Array.isArray(items) || items.length === 0 ? (
-          <p style={styles.emptyText}>No {title.toLowerCase()} added yet.</p>
+          <p style={styles.emptyText}><T text={"No "} />{title.toLowerCase()} <T text={" added yet."} /></p>
         ) : (
           items.map((item) => (
             <AttributeItem

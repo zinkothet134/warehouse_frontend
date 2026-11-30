@@ -1,8 +1,10 @@
+import { T, useT } from "../i18n/LanguageContext";
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../libs/api";
 
 export default function AddLocation() {
+  const t = useT();
   const navigate = useNavigate();
 
   const [formData, setFormData] = useState({
@@ -49,10 +51,9 @@ export default function AddLocation() {
     <div style={styles.page}>
       <div style={styles.header}>
         <div>
-          <h1 style={styles.pageTitle}>Add Warehouse Location</h1>
+          <h1 style={styles.pageTitle}><T text={"Add Warehouse Location"} /></h1>
           <p style={styles.subtitle}>
-            Define new storage facilities or zones for inventory tracking.
-          </p>
+            <T text={"Define new storage facilities or zones for inventory tracking."} /></p>
         </div>
       </div>
 
@@ -60,15 +61,15 @@ export default function AddLocation() {
 
       <form onSubmit={handleSubmit} style={styles.formCard}>
         <div style={styles.section}>
-          <h3 style={styles.sectionTitle}>Location Details</h3>
+          <h3 style={styles.sectionTitle}><T text={"Location Details"} /></h3>
 
           <div style={styles.grid}>
             <div>
-              <label style={styles.label}>Location Name</label>
+              <label style={styles.label}><T text={"Location Name"} /></label>
               <input
                 type="text"
                 name="name"
-                placeholder="e.g., Main Warehouse, Storefront"
+                placeholder={t("e.g., Main Warehouse, Storefront")}
                 value={formData.name}
                 onChange={handleChange}
                 required
@@ -77,11 +78,11 @@ export default function AddLocation() {
             </div>
 
             <div>
-              <label style={styles.label}>Zone / Region</label>
+              <label style={styles.label}><T text={"Zone / Region"} /></label>
               <input
                 type="text"
                 name="zone"
-                placeholder="e.g., Aisle 4, North District"
+                placeholder={t("e.g., Aisle 4, North District")}
                 value={formData.zone}
                 onChange={handleChange}
                 style={styles.input}
@@ -90,10 +91,10 @@ export default function AddLocation() {
           </div>
 
           <div style={{ marginTop: "16px" }}>
-            <label style={styles.label}>Physical Address (Optional)</label>
+            <label style={styles.label}><T text={"Physical Address (Optional)"} /></label>
             <textarea
               name="address"
-              placeholder="Full street address..."
+              placeholder={t("Full street address...")}
               value={formData.address}
               onChange={handleChange}
               rows={3}
@@ -121,8 +122,7 @@ export default function AddLocation() {
               htmlFor="is_active"
               style={{ ...styles.label, marginBottom: 0, cursor: "pointer" }}
             >
-              Active Location (Available for receiving stock)
-            </label>
+              <T text={"Active Location (Available for receiving stock)"} /></label>
           </div>
         </div>
 
@@ -132,10 +132,9 @@ export default function AddLocation() {
             onClick={() => navigate("/inventory/locations")}
             style={styles.cancelBtn}
           >
-            Cancel
-          </button>
+            <T text={"Cancel"} /></button>
           <button type="submit" disabled={submitting} style={styles.submitBtn}>
-            {submitting ? "Saving..." : "Save Location"}
+            {t(submitting ? "Saving..." : "Save Location")}
           </button>
         </div>
       </form>

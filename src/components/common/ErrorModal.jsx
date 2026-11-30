@@ -1,3 +1,4 @@
+import { T } from "../../i18n/LanguageContext";
 import React from "react";
 import { X, AlertCircle } from "lucide-react";
 
@@ -24,8 +25,7 @@ export default function ErrorModal({
 
         <h2 style={styles.title}>{title}</h2>
         <p style={styles.subtitle}>
-          Please fix the following issues before saving:
-        </p>
+          <T text={"Please fix the following issues before saving:"} /></p>
 
         {/* ERROR LIST */}
         <div style={styles.errorContainer}>
@@ -41,8 +41,7 @@ export default function ErrorModal({
         {/* ACTION BUTTON */}
         <div style={styles.footer}>
           <button onClick={onClose} style={styles.dismissButton}>
-            Got it
-          </button>
+            <T text={"Got it"} /></button>
         </div>
       </div>
     </div>

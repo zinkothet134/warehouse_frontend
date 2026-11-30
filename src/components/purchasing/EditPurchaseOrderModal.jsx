@@ -1,3 +1,5 @@
+import { PT as T } from "./PurchaseTranslate";
+import { usePT } from "./PurchaseTranslate";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, Pencil, Plus, Save, Trash2, X } from "lucide-react";
 import api from "../../libs/api";
@@ -17,6 +19,7 @@ const getSupplierId = (order) =>
   order?.supplier?.id || order?.supplier_id || order?.supplier || "";
 
 const getItemVariantId = (item) =>
+  item?.product_variant?.id || item?.product_variant ||
   item?.variant?.id || item?.variant_id || item?.variant || "";
 
 const getItemUnitCost = (item) =>
@@ -35,11 +38,13 @@ export default function EditPurchaseOrderModal({
   onClose,
   onSuccess,
 }) {
+  const t = usePT();
   const [formData, setFormData] = useState({
     supplier: "",
-    status: "PENDING",
+    status: "DRAFT",
     order_date: "",
     expected_delivery_date: "",
+    payment_due_date: "",
     notes: "",
     items: [{ ...EMPTY_ITEM }],
   });
@@ -71,7 +76,7 @@ export default function EditPurchaseOrderModal({
 
     setFormData({
       supplier: getSupplierId(order),
-      status: order.status || "PENDING",
+      status: order.status || "DRAFT",
       order_date: toDateInputValue(order.order_date || order.created_at),
       expected_delivery_date: toDateInputValue(
         order.expected_delivery_date ||
@@ -79,6 +84,7 @@ export default function EditPurchaseOrderModal({
           order.delivery_date ||
           order.expected_date,
       ),
+      payment_due_date: toDateInputValue(order.payment_due_date),
       notes: order.notes || order.remark || "",
       items:
         order.items?.length > 0
@@ -208,8 +214,8 @@ export default function EditPurchaseOrderModal({
       const payload = {
         supplier: Number(formData.supplier),
         status: formData.status,
-        order_date: formData.order_date,
         expected_delivery: formData.expected_delivery_date || null,
+        payment_due_date: formData.payment_due_date || null,
         notes: formData.notes,
         items: formData.items.map((item) => ({
           ...(item.id ? { id: item.id } : {}),
@@ -259,8 +265,8 @@ export default function EditPurchaseOrderModal({
             </div>
 
             <div>
-              <h2 style={styles.title}>Edit Purchase Order</h2>
-              <p style={styles.subtitle}>PO #{order.id}</p>
+              <h2 style={styles.title}><T text={"Edit Purchase Order"} /></h2>
+              <p style={styles.subtitle}><T text={"PO #"} />{order.id}</p>
             </div>
           </div>
 
@@ -269,7 +275,7 @@ export default function EditPurchaseOrderModal({
             onClick={onClose}
             disabled={loading}
             style={styles.closeButton}
-            aria-label="Close edit purchase order modal"
+            aria-label={t("Close edit purchase order modal")}
           >
             <X size={20} />
           </button>
@@ -280,7 +286,7 @@ export default function EditPurchaseOrderModal({
         <div style={styles.content}>
           <div style={styles.formGrid}>
             <label style={styles.fieldGroup}>
-              <span style={styles.label}>Supplier</span>
+              <span style={styles.label}><T text={"Supplier"} /></span>
 
               <select
                 value={formData.supplier}
@@ -290,7 +296,7 @@ export default function EditPurchaseOrderModal({
                 disabled={loading}
                 style={styles.input}
               >
-                <option value="">Select supplier</option>
+                <option value=""><T text={"Select supplier"} /></option>
 
                 {suppliers.map((supplier) => (
                   <option key={supplier.id} value={supplier.id}>
@@ -301,7 +307,7 @@ export default function EditPurchaseOrderModal({
             </label>
 
             <label style={styles.fieldGroup}>
-              <span style={styles.label}>Status</span>
+              <span style={styles.label}><T text={"Status"} /></span>
 
               <select
                 value={formData.status}
@@ -309,25 +315,24 @@ export default function EditPurchaseOrderModal({
                 disabled={loading}
                 style={styles.input}
               >
-                <option value="PENDING">Pending</option>
-                <option value="ORDERED">Ordered</option>
-                <option value="PARTIAL">Partially Received</option>
-                <option value="RECEIVED">Received</option>
-                <option value="CANCELLED">Cancelled</option>
+                <option value="DRAFT"><T text={"Draft"} /></option>
+                <option value="ORDERED"><T text={"Ordered"} /></option>
+                <option value="RECEIVED"><T text={"Received"} /></option>
+                <option value="CANCELLED"><T text={"Cancelled"} /></option>
               </select>
             </label>
 
             <div style={styles.fieldGroup}>
-              <span style={styles.label}>Order Date</span>
+              <span style={styles.label}><T text={"Order Date"} /></span>
 
               <div style={styles.inputWithIcon}>
                 <button
                   type="button"
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => openDatePicker(orderDateRef)}
-                  disabled={loading}
+                  disabled={true}
                   style={styles.calendarButton}
-                  aria-label="Choose order date"
+                  aria-label={t("Choose order date")}
                 >
                   <CalendarDays size={17} color="#2563eb" />
                 </button>
@@ -339,14 +344,14 @@ export default function EditPurchaseOrderModal({
                   onChange={(event) =>
                     updateField("order_date", event.target.value)
                   }
-                  disabled={loading}
+                  disabled={true}
                   style={styles.dateInput}
                 />
               </div>
             </div>
 
             <div style={styles.fieldGroup}>
-              <span style={styles.label}>Expected Delivery</span>
+              <span style={styles.label}><T text={"Expected Delivery"} /></span>
 
               <div style={styles.inputWithIcon}>
                 <button
@@ -355,7 +360,7 @@ export default function EditPurchaseOrderModal({
                   onClick={() => openDatePicker(deliveryDateRef)}
                   disabled={loading}
                   style={styles.calendarButton}
-                  aria-label="Choose expected delivery date"
+                  aria-label={t("Choose expected delivery date")}
                 >
                   <CalendarDays size={17} color="#2563eb" />
                 </button>
@@ -375,13 +380,20 @@ export default function EditPurchaseOrderModal({
           </div>
 
           <label style={styles.fieldGroup}>
-            <span style={styles.label}>Notes</span>
+            <span style={styles.label}><T text={"Payment Due Date"} /></span>
+            <input type="date" style={styles.input} disabled={loading}
+              value={formData.payment_due_date}
+              onChange={(event) => updateField("payment_due_date", event.target.value)} />
+          </label>
+
+          <label style={styles.fieldGroup}>
+            <span style={styles.label}><T text={"Notes"} /></span>
 
             <textarea
               value={formData.notes}
               onChange={(event) => updateField("notes", event.target.value)}
               disabled={loading}
-              placeholder="Add any supplier, delivery, or payment note..."
+              placeholder={t("Add any supplier, delivery, or payment note...")}
               rows={3}
               style={styles.textarea}
             />
@@ -390,10 +402,9 @@ export default function EditPurchaseOrderModal({
           <div style={styles.itemsSection}>
             <div style={styles.itemsHeader}>
               <div>
-                <h3 style={styles.itemsTitle}>Order Items</h3>
+                <h3 style={styles.itemsTitle}><T text={"Order Items"} /></h3>
                 <p style={styles.itemsSubtitle}>
-                  Update products, quantities, and unit costs.
-                </p>
+                  <T text={"Update products, quantities, and unit costs."} /></p>
               </div>
 
               <button
@@ -403,8 +414,7 @@ export default function EditPurchaseOrderModal({
                 style={styles.addItemButton}
               >
                 <Plus size={17} />
-                Add Item
-              </button>
+                <T text={"Add Item"} /></button>
             </div>
 
             <div style={styles.itemsList}>
@@ -418,7 +428,7 @@ export default function EditPurchaseOrderModal({
 
                     <div style={styles.itemFields}>
                       <label style={styles.itemField}>
-                        <span style={styles.smallLabel}>Product Variant</span>
+                        <span style={styles.smallLabel}><T text={"Product Variant"} /></span>
 
                         <select
                           value={item.variant}
@@ -428,7 +438,7 @@ export default function EditPurchaseOrderModal({
                           disabled={loading}
                           style={styles.input}
                         >
-                          <option value="">Select product variant</option>
+                          <option value=""><T text={"Select product variant"} /></option>
 
                           {variants.map((variant) => (
                             <option key={variant.id} value={variant.id}>
@@ -447,7 +457,7 @@ export default function EditPurchaseOrderModal({
                       </label>
 
                       <label style={styles.itemFieldSmall}>
-                        <span style={styles.smallLabel}>Qty</span>
+                        <span style={styles.smallLabel}><T text={"Qty"} /></span>
 
                         <input
                           type="number"
@@ -462,7 +472,7 @@ export default function EditPurchaseOrderModal({
                       </label>
 
                       <label style={styles.itemFieldSmall}>
-                        <span style={styles.smallLabel}>Unit Cost</span>
+                        <span style={styles.smallLabel}><T text={"Unit Cost"} /></span>
 
                         <input
                           type="number"
@@ -478,7 +488,7 @@ export default function EditPurchaseOrderModal({
                       </label>
 
                       <div style={styles.totalBox}>
-                        <span style={styles.smallLabel}>Line Total</span>
+                        <span style={styles.smallLabel}><T text={"Line Total"} /></span>
                         <strong style={styles.lineTotal}>
                           {itemTotal.toLocaleString()}
                         </strong>
@@ -490,7 +500,7 @@ export default function EditPurchaseOrderModal({
                       onClick={() => removeItem(index)}
                       disabled={loading}
                       style={styles.removeButton}
-                      title="Remove item"
+                      title={t("Remove item")}
                     >
                       <Trash2 size={17} />
                     </button>
@@ -501,7 +511,7 @@ export default function EditPurchaseOrderModal({
           </div>
 
           <div style={styles.grandTotal}>
-            <span>Total Purchase Amount</span>
+            <span><T text={"Total Purchase Amount"} /></span>
             <strong>{totalAmount.toLocaleString()}</strong>
           </div>
         </div>
@@ -513,8 +523,7 @@ export default function EditPurchaseOrderModal({
             disabled={loading}
             style={styles.cancelButton}
           >
-            Cancel
-          </button>
+            <T text={"Cancel"} /></button>
 
           <button
             type="button"
@@ -527,8 +536,7 @@ export default function EditPurchaseOrderModal({
             ) : (
               <>
                 <Save size={18} />
-                Save Changes
-              </>
+                <T text={"Save Changes"} /></>
             )}
           </button>
         </div>

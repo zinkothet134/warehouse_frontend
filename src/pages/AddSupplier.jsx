@@ -1,3 +1,4 @@
+import { T } from "../i18n/LanguageContext";
 import { useState } from "react";
 import SupplierForm from "../components/purchasing/SupplierForm";
 import api from "../libs/api";
@@ -39,7 +40,7 @@ export default function AddSupplier() {
     <div style={styles.container}>
       <div style={styles.card}>
         <div style={styles.header}>
-          <h2 style={styles.title}>Add New Supplier</h2>
+          <h2 style={styles.title}><T text={"Add New Supplier"} /></h2>
         </div>
 
         {/* Reusable Form Component */}

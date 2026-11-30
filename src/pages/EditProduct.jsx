@@ -1,3 +1,4 @@
+import { T } from "../i18n/LanguageContext";
 import React, { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { ArrowLeft, Save } from "lucide-react";
@@ -71,7 +72,7 @@ export default function EditProduct() {
     }
   };
 
-  if (loading) return <div style={styles.centerText}>Loading product...</div>;
+  if (loading) return <div style={styles.centerText}><T text={"Loading product..."} /></div>;
 
   return (
     <div style={styles.page}>
@@ -82,8 +83,8 @@ export default function EditProduct() {
             <ArrowLeft size={20} />
           </button>
           <div>
-            <h1 style={styles.title}>Edit Product</h1>
-            <p style={styles.subtitle}>Update master product details</p>
+            <h1 style={styles.title}><T text={"Edit Product"} /></h1>
+            <p style={styles.subtitle}><T text={"Update master product details"} /></p>
           </div>
         </div>
       </div>
@@ -94,7 +95,7 @@ export default function EditProduct() {
       <div style={styles.card}>
         <form onSubmit={handleSave} style={styles.form}>
           <div style={styles.inputGroup}>
-            <label style={styles.label}>Product Name</label>
+            <label style={styles.label}><T text={"Product Name"} /></label>
             <input
               required
               value={formData.name}
@@ -107,7 +108,7 @@ export default function EditProduct() {
 
           <div style={styles.row}>
             <div style={styles.inputGroup}>
-              <label style={styles.label}>Brand</label>
+              <label style={styles.label}><T text={"Brand"} /></label>
               <select
                 value={formData.brand}
                 onChange={(e) =>
@@ -115,7 +116,7 @@ export default function EditProduct() {
                 }
                 style={styles.input}
               >
-                <option value="">Select a Brand</option>
+                <option value=""><T text={"Select a Brand"} /></option>
                 {brands.map((b) => (
                   <option key={b.id} value={b.id}>
                     {b.name}
@@ -125,7 +126,7 @@ export default function EditProduct() {
             </div>
 
             <div style={styles.inputGroup}>
-              <label style={styles.label}>Category</label>
+              <label style={styles.label}><T text={"Category"} /></label>
               <select
                 value={formData.category}
                 onChange={(e) =>
@@ -133,7 +134,7 @@ export default function EditProduct() {
                 }
                 style={styles.input}
               >
-                <option value="">Select a Category</option>
+                <option value=""><T text={"Select a Category"} /></option>
                 {categories.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
@@ -144,7 +145,7 @@ export default function EditProduct() {
           </div>
 
           <div style={styles.inputGroup}>
-            <label style={styles.label}>Description</label>
+            <label style={styles.label}><T text={"Description"} /></label>
             <textarea
               rows={4}
               value={formData.description}
@@ -161,8 +162,7 @@ export default function EditProduct() {
                 "Saving..."
               ) : (
                 <>
-                  <Save size={18} /> Save Changes
-                </>
+                  <Save size={18} /> <T text={"Save Changes"} /></>
               )}
             </button>
           </div>

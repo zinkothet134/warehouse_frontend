@@ -1,3 +1,4 @@
+import { T, useT } from "../i18n/LanguageContext";
 import { useState, useEffect } from "react";
 import {
   Plus,
@@ -14,6 +15,7 @@ import EditSupplierModal from "./EditSupplier";
 import api from "../libs/api";
 
 export default function Suppliers() {
+  const t = useT();
   const [suppliers, setSuppliers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -118,17 +120,15 @@ export default function Suppliers() {
       {/* HEADER */}
       <div style={styles.header}>
         <div>
-          <h1 style={styles.title}>Suppliers</h1>
+          <h1 style={styles.title}><T text={"Suppliers"} /></h1>
           <p style={styles.subtitle}>
-            Manage your vendors and warehouse partners.
-          </p>
+            <T text={"Manage your vendors and warehouse partners."} /></p>
         </div>
 
         <Link to="/purchasing/suppliers/add" style={{ textDecoration: "none" }}>
           <button style={styles.addButton}>
             <Plus size={18} />
-            Add Supplier
-          </button>
+            <T text={"Add Supplier"} /></button>
         </Link>
       </div>
 
@@ -141,13 +141,13 @@ export default function Suppliers() {
 
           <div>
             <div style={styles.statNumber}>{totalSuppliers}</div>
-            <div style={styles.statLabel}>Total Suppliers</div>
+            <div style={styles.statLabel}><T text={"Total Suppliers"} /></div>
           </div>
         </div>
 
         <div style={styles.statCard}>
           <div style={styles.statNumber}>{suppliers.length}</div>
-          <div style={styles.statLabel}>Current Page Results</div>
+          <div style={styles.statLabel}><T text={"Current Page Results"} /></div>
         </div>
       </div>
 
@@ -158,7 +158,7 @@ export default function Suppliers() {
 
           <input
             type="text"
-            placeholder="Search supplier, contact, location..."
+            placeholder={t("Search supplier, contact, location...")}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             onKeyDown={handleKeyDown}
@@ -167,17 +167,16 @@ export default function Suppliers() {
         </div>
 
         <button onClick={executeSearch} style={styles.searchButton}>
-          Search
-        </button>
+          <T text={"Search"} /></button>
       </div>
 
       {/* CONTENT */}
       {loading ? (
-        <div style={styles.emptyCard}>Loading suppliers...</div>
+        <div style={styles.emptyCard}><T text={"Loading suppliers..."} /></div>
       ) : error ? (
         <div style={styles.errorCard}>{error}</div>
       ) : suppliers.length === 0 ? (
-        <div style={styles.emptyCard}>No suppliers found.</div>
+        <div style={styles.emptyCard}><T text={"No suppliers found."} /></div>
       ) : (
         <div style={styles.cardGrid}>
           {/* 👇 Added the array safety check here */}
@@ -191,8 +190,7 @@ export default function Suppliers() {
                 textAlign: "center",
               }}
             >
-              No suppliers available.
-            </div>
+              <T text={"No suppliers available."} /></div>
           ) : (
             suppliers.map((supplier) => (
               <div
@@ -233,8 +231,7 @@ export default function Suppliers() {
                             setOpenMenu(null);
                           }}
                         >
-                          ✏️ Edit
-                        </button>
+                          <T text={"✏️ Edit"} /></button>
 
                         <button
                           style={{
@@ -246,8 +243,7 @@ export default function Suppliers() {
                             setOpenMenu(null);
                           }}
                         >
-                          🗑 Delete
-                        </button>
+                          <T text={"🗑 Delete"} /></button>
                       </div>
                     )}
                   </div>
@@ -286,10 +282,9 @@ export default function Suppliers() {
             opacity: !hasPrev ? 0.5 : 1,
           }}
         >
-          ← Previous
-        </button>
+          <T text={"← Previous"} /></button>
 
-        <div style={styles.pageInfo}>Page {currentPage}</div>
+        <div style={styles.pageInfo}><T text={"Page "} />{currentPage}</div>
 
         <button
           disabled={!hasNext}
@@ -299,8 +294,7 @@ export default function Suppliers() {
             opacity: !hasNext ? 0.5 : 1,
           }}
         >
-          Next →
-        </button>
+          <T text={"Next →"} /></button>
       </div>
       {/* DELETE MODAL */}
       <DeleteSupplierModal

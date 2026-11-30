@@ -1,3 +1,4 @@
+import { T, useT } from "../i18n/LanguageContext";
 // src/pages/Inventory.jsx
 
 import React, { useState, useEffect } from "react";
@@ -5,6 +6,7 @@ import { Link } from "react-router-dom";
 import api from "../libs/api";
 
 export default function Inventory() {
+  const t = useT();
   const [stockLevels, setStockLevels] = useState([]);
   const [totalDatabaseSKUs, setTotalDatabaseSKUs] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -82,23 +84,23 @@ export default function Inventory() {
       {/* HEADER */}
       <div style={styles.header}>
         <div>
-          <h1 style={styles.pageTitle}>Warehouse Inventory</h1>
-          <p style={styles.subtitle}>Monitor stock levels across warehouses</p>
+          <h1 style={styles.pageTitle}><T text={"Warehouse Inventory"} /></h1>
+          <p style={styles.subtitle}><T text={"Monitor stock levels across warehouses"} /></p>
         </div>
         <Link to="/inventory/receive" style={{ textDecoration: "none" }}>
-          <button style={styles.receiveBtn}>📦 Receive Stock</button>
+          <button style={styles.receiveBtn}><T text={"📦 Receive Stock"} /></button>
         </Link>
       </div>
 
       {/* STATS */}
       <div style={styles.statsGrid}>
-        <StatCard title="Total Unique SKUs" value={totalDatabaseSKUs} />
+        <StatCard title={t("Total Unique SKUs")} value={totalDatabaseSKUs} />
         <StatCard
-          title="Total Quantity (This Page)"
+          title={t("Total Quantity (This Page)")}
           value={totalQuantityOnPage}
         />
         <StatCard
-          title="Low Stock (This Page)"
+          title={t("Low Stock (This Page)")}
           value={lowStockCount}
           color="#dc2626"
         />
@@ -108,15 +110,14 @@ export default function Inventory() {
       <div style={styles.searchWrapper}>
         <input
           type="text"
-          placeholder="Search SKU, Product or Location... (Press Enter)"
+          placeholder={t("Search SKU, Product or Location... (Press Enter)")}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           onKeyDown={handleKeyDown}
           style={styles.searchInput}
         />
         <button onClick={executeSearch} style={styles.searchActionBtn}>
-          Search
-        </button>
+          <T text={"Search"} /></button>
       </div>
 
       {/* ERROR & LOADING STATES */}
@@ -130,17 +131,17 @@ export default function Inventory() {
         }}
       >
         {stockLevels.length === 0 && !loading && !error ? (
-          <div style={styles.emptyState}>No inventory records found.</div>
+          <div style={styles.emptyState}><T text={"No inventory records found."} /></div>
         ) : (
           <div style={styles.tableContainer}>
             <table style={styles.table}>
               <thead>
                 <tr>
-                  <th style={styles.th}>SKU</th>
-                  <th style={styles.th}>Product Name</th>
-                  <th style={styles.th}>Location</th>
-                  <th style={styles.th}>Quantity</th>
-                  <th style={styles.th}>Status</th>
+                  <th style={styles.th}><T text={"SKU"} /></th>
+                  <th style={styles.th}><T text={"Product Name"} /></th>
+                  <th style={styles.th}><T text={"Location"} /></th>
+                  <th style={styles.th}><T text={"Quantity"} /></th>
+                  <th style={styles.th}><T text={"Status"} /></th>
                 </tr>
               </thead>
               <tbody>
@@ -155,8 +156,7 @@ export default function Inventory() {
                         color: "#64748b",
                       }}
                     >
-                      No stock data available.
-                    </td>
+                      <T text={"No stock data available."} /></td>
                   </tr>
                 ) : (
                   stockLevels.map((item) => (
@@ -187,9 +187,9 @@ export default function Inventory() {
                       </td>
                       <td style={styles.td}>
                         {item.is_low_stock ? (
-                          <span style={styles.lowStockBadge}>Low Stock</span>
+                          <span style={styles.lowStockBadge}><T text={"Low Stock"} /></span>
                         ) : (
-                          <span style={styles.inStockBadge}>In Stock</span>
+                          <span style={styles.inStockBadge}><T text={"In Stock"} /></span>
                         )}
                       </td>
                     </tr>
@@ -209,18 +209,16 @@ export default function Inventory() {
             disabled={!hasPrev || loading}
             onClick={() => setCurrentPage((prev) => prev - 1)}
           >
-            &larr; Previous
-          </button>
+            <T text={"← Previous"} /></button>
 
-          <span style={styles.pageIndicator}>Page {currentPage}</span>
+          <span style={styles.pageIndicator}><T text={"Page "} />{currentPage}</span>
 
           <button
             style={styles.pageBtn}
             disabled={!hasNext || loading}
             onClick={() => setCurrentPage((prev) => prev + 1)}
           >
-            Next &rarr;
-          </button>
+            <T text={"Next →"} /></button>
         </div>
       )}
     </div>
