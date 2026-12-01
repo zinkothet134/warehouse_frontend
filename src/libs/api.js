@@ -25,7 +25,7 @@ const getTenantPrefix = () => {
 const getBaseUrl = () => {
   // Allow local development override (e.g., pointing to localhost:8000 via VITE_API_BASE_URL)
   if (import.meta.env.VITE_API_BASE_URL) {
-  return import.meta.env.VITE_API_BASE_URL;
+  return import.meta.env.VITE_API_BASE_URL.trim();
 }
 
   const prefix = getTenantPrefix();
