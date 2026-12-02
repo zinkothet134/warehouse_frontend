@@ -1,4 +1,4 @@
-import { T, useT } from "../../i18n/LanguageContext";
+import { T, useLanguage } from "../../i18n/LanguageContext";
 import React, { useEffect, useState, useRef } from "react";
 import api from "../../libs/api";
 import { createPortal } from "react-dom";
@@ -18,7 +18,11 @@ const formatAmount = (value) =>
 const formatMoney = (value) => `${formatAmount(value)} ${CURRENCY_LABEL}`;
 
 export default function ReceiptModal({ order, onClose }) {
-  const t = useT();
+  const { t, language } = useLanguage();
+  const mm = language === "my";
+  const label = (en, my) => mm ? my : en;
+  const states = { PENDING: "စောင့်ဆိုင်းနေသည်", PROCESSING: "ပုံနှိပ်ရန် ပြင်ဆင်နေသည်", SENT: "စက်သို့ ပို့ပြီး (စာရွက်စစ်ပါ)", FAILED: "မအောင်မြင်ပါ", UNKNOWN: "အခြေအနေ မသေချာပါ" };
+  const formatMoney = (value) => `${formatAmount(value)} ${mm ? "ကျပ်" : "MMK"}`;
   // Xprinter mini models vary: default to 58 mm, with an 80 mm option.
   const [paperSize, setPaperSize] = useState(() => {
     try {
@@ -65,7 +69,7 @@ export default function ReceiptModal({ order, onClose }) {
     setPrintError("");
     try {
       requestId.current ||= crypto.randomUUID();
-      const response = await api.post(`sales/orders/${orderId}/receipt-print/`, {request_id: requestId.current});
+      const response = await api.post(`sales/orders/${orderId}/receipt-print/`, {request_id: requestId.current, language});
       setJob(response.data);
     } catch (error) {
       setPrintError(error.response?.data?.detail || "Could not confirm print request. Retry the same request; do not repeat checkout.");
@@ -158,24 +162,24 @@ export default function ReceiptModal({ order, onClose }) {
               style={styles.paperSelect}
               aria-label={t("Paper size")}
             >
-              <option value="58">58 mm (mini)</option>
-              <option value="80">80 mm</option>
+              <option value="58">{label("58 mm (mini)", "၅၈ မီလီမီတာ")}</option>
+              <option value="80">{label("80 mm", "၈၀ မီလီမီတာ")}</option>
             </select>
           </label>
           <button onClick={thermalPrint} disabled={busy || !!job || !is58mm} style={styles.printBtn}>
-            <Printer size={16} /> {busy ? "Sending..." : "Thermal print"}</button>
-          <button onClick={handlePrint} style={styles.printBtn}>Browser print</button>
+            <Printer size={16} /> {busy ? label("Sending...", "ပို့နေသည်...") : label("Thermal print", "ဘောင်ချာထုတ်ရန်")}</button>
+          <button onClick={handlePrint} style={styles.printBtn}>{label("Browser print", "ပုံမှန်ပုံနှိပ်ရန်")}</button>
           {job && <div style={{width: "100%", color: "#334155"}} role="status">
-            Print job #{job.id}: {job.state === "SENT" ? "Sent to printer (check paper)" : job.state}
-            <button onClick={refreshJob}>Refresh status</button>
+            {label("Print job", "ပုံနှိပ်အမှတ်")} #{job.id}: {mm ? (states[job.state] || job.state) : (job.state === "SENT" ? "Sent to printer (check paper)" : job.state)}
+            <button onClick={refreshJob}>{label("Refresh status", "အခြေအနေ ပြန်စစ်ရန်")}</button>
             {["SENT", "FAILED", "UNKNOWN"].includes(job.state) && <button onClick={() => {
-              if (window.confirm("Check the physical receipt first. Start a separate print request?")) {
+              if (window.confirm(label("Check the physical receipt first. Start a separate print request?", "ထွက်ပြီးသား ဘောင်ချာကို အရင်စစ်ပါ။ ထပ်မံပုံနှိပ်မည်လား။"))) {
                 requestId.current = null; setJob(null);
               }
-            }}>New print request</button>}
+            }}>{label("New print request", "ထပ်မံပုံနှိပ်ရန်")}</button>}
           </div>}
           {printError && <div role="alert" style={{color: "#b91c1c", width: "100%"}}>{printError}</div>}
-          {!is58mm && <small>Thermal agent currently supports 58 mm only.</small>}
+          {!is58mm && <small>{label("Thermal agent currently supports 58 mm only.", "လက်ရှိတွင် ၅၈ မီလီမီတာ စာရွက်သာ အသုံးပြုနိုင်ပါသည်။")}</small>}
           <button onClick={onClose} style={styles.closeBtn}>
             <X size={20} color="#64748b" />
           </button>
@@ -215,11 +219,11 @@ export default function ReceiptModal({ order, onClose }) {
 
             {/* Shop Address */}
             <p style={styles.storeDetails}>
-              <T text={"Pyigyidagon Tsp, 53 Street, 128X129 Street"} />
+              {label("Pyigyidagon Tsp, 53 Street, 128X129 Street", "ပြည်ကြီးတံခွန်မြို့နယ်၊ ၅၃ လမ်း၊ ၁၂၈ နှင့် ၁၂၉ လမ်းကြား")}
             </p>
 
             <p style={styles.storeDetails}>
-              <T text={"MDY, MMR"} />
+              {label("MDY, MMR", "မန္တလေး၊ မြန်မာ")}
             </p>
             <p style={styles.storeDetails}>Viber: 09459839351 / 09256412616
             </p>
@@ -265,7 +269,7 @@ export default function ReceiptModal({ order, onClose }) {
               <tr>
                 <th style={{ ...styles.th, width: "50%", textAlign: "left" }}><T text={"Item"} /></th>
                 <th style={{ ...styles.th, width: "13%", textAlign: "center" }}><T text={"Qty"} /></th>
-                <th style={{ ...styles.th, width: "37%", textAlign: "right" }}><T text={"Total"} /> (MMK)</th>
+                <th style={{ ...styles.th, width: "37%", textAlign: "right" }}><T text={"Total"} /> ({label("MMK", "ကျပ်")})</th>
               </tr>
             </thead>
             <tbody>
@@ -275,7 +279,7 @@ export default function ReceiptModal({ order, onClose }) {
                     <td style={styles.td}>
                       {/* 1. Show the real Product Name */}
                       <div style={styles.itemName}>
-                        {item.product_name || "Unknown Product"}
+                        {item.product_name || label("Unknown Product", "အမည်မသိပစ္စည်း")}
                       </div>
 
                       {/* 2. Show the SKU right below it */}
@@ -421,6 +425,7 @@ const styles = {
     fontSize: "12px",
     padding: "7px 5px",
     background: "#fff",
+    color: "#111",
     border: "1px solid #cbd5e1",
     borderRadius: "6px",
   },
