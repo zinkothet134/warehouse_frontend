@@ -1,5 +1,6 @@
 import { T, useT } from "../../i18n/LanguageContext";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
+import api from "../../libs/api";
 import { createPortal } from "react-dom";
 import { X, Printer, Receipt } from "lucide-react";
 
@@ -46,6 +47,38 @@ export default function ReceiptModal({ order, onClose }) {
     return () => window.removeEventListener("keydown", handleEsc);
   }, [onClose]);
 
+  const [job, setJob] = useState(null);
+  const [printError, setPrintError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const requestId = useRef(null);
+  const inFlight = useRef(false);
+  const orderId = order?.id;
+  useEffect(() => {
+    setJob(null);
+    setPrintError("");
+    requestId.current = null;
+  }, [orderId]);
+  const thermalPrint = async () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    setPrintError("");
+    try {
+      requestId.current ||= crypto.randomUUID();
+      const response = await api.post(`sales/orders/${orderId}/receipt-print/`, {request_id: requestId.current});
+      setJob(response.data);
+    } catch (error) {
+      setPrintError(error.response?.data?.detail || "Could not confirm print request. Retry the same request; do not repeat checkout.");
+    } finally { inFlight.current = false; setBusy(false); }
+  };
+  const refreshJob = async () => {
+    if (!job) return;
+    try {
+      const response = await api.get(`sales/receipt-print/jobs/${job.id}/`);
+      setJob(response.data);
+      setPrintError("");
+    } catch { setPrintError("Could not check print status."); }
+  };
   if (!order) return null;
 
   // Trigger browser print
@@ -129,8 +162,20 @@ export default function ReceiptModal({ order, onClose }) {
               <option value="80">80 mm</option>
             </select>
           </label>
-          <button onClick={handlePrint} style={styles.printBtn}>
-            <Printer size={16} /> <T text={"Print"} /></button>
+          <button onClick={thermalPrint} disabled={busy || !!job || !is58mm} style={styles.printBtn}>
+            <Printer size={16} /> {busy ? "Sending..." : "Thermal print"}</button>
+          <button onClick={handlePrint} style={styles.printBtn}>Browser print</button>
+          {job && <div style={{width: "100%", color: "#334155"}} role="status">
+            Print job #{job.id}: {job.state === "SENT" ? "Sent to printer (check paper)" : job.state}
+            <button onClick={refreshJob}>Refresh status</button>
+            {["SENT", "FAILED", "UNKNOWN"].includes(job.state) && <button onClick={() => {
+              if (window.confirm("Check the physical receipt first. Start a separate print request?")) {
+                requestId.current = null; setJob(null);
+              }
+            }}>New print request</button>}
+          </div>}
+          {printError && <div role="alert" style={{color: "#b91c1c", width: "100%"}}>{printError}</div>}
+          {!is58mm && <small>Thermal agent currently supports 58 mm only.</small>}
           <button onClick={onClose} style={styles.closeBtn}>
             <X size={20} color="#64748b" />
           </button>
@@ -175,6 +220,8 @@ export default function ReceiptModal({ order, onClose }) {
 
             <p style={styles.storeDetails}>
               <T text={"MDY, MMR"} />
+            </p>
+            <p style={styles.storeDetails}>Viber: 09459839351 / 09256412616
             </p>
           </div>
 
