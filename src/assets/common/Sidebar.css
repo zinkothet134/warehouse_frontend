@@ -250,3 +250,22 @@
 .sidebar .logout-btn {
   font-size: 0.875rem;
 }
+
+/* Compact touch-friendly rail. Expanded navigation overlays tablet content. */
+.sidebar { flex-shrink: 0; box-sizing: border-box; height: 100vh; height: 100dvh; }
+.sidebar .toggle-btn { position: static; width: 44px; height: 44px; margin: 8px 8px 0 auto; flex-shrink: 0; border-radius: 10px; color: #334155; }
+.sidebar.collapsed .toggle-btn { margin: 8px auto 0; }
+.sidebar .nav-link, .sidebar .logout-btn { min-height: 44px; box-sizing: border-box; }
+.sidebar.collapsed .sidebar-header { min-height: 56px; padding: 8px 0; }
+.sidebar.collapsed .sidebar-body { padding: 8px 6px; }
+.sidebar.collapsed .sidebar-group { margin-bottom: 10px; }
+.sidebar.collapsed .nav-link, .sidebar.collapsed .logout-btn { padding: 8px 0; }
+.sidebar.collapsed .sidebar-footer { padding: 6px; }
+@media (max-width: 1280px) {
+  .sidebar { position: fixed; top: 0; left: 0; z-index: 80; width: min(260px, 85vw); box-shadow: 6px 0 22px rgba(15,23,42,.16); }
+  .sidebar.collapsed { width: 64px; overflow: visible; padding: 0; box-shadow: none; }
+  .sidebar .sidebar-header { padding: 10px; min-height: 60px; }
+  .sidebar .sidebar-body { padding: 10px 8px; }
+  .sidebar .sidebar-group { margin-bottom: 12px; }
+  .sidebar .sidebar-footer { padding: 8px; }
+}

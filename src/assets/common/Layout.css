@@ -11,3 +11,22 @@
   overflow-y: auto; /* Allows the main page to scroll independently of the sidebar */
   height: 100vh;
 }
+
+/* POS uses the available viewport, not an additional nested 100vh page. */
+.app-layout { min-width: 0; }
+.main-content { min-width: 0; box-sizing: border-box; height: 100vh; height: 100dvh; }
+.app-layout-pos { height: 100vh; height: 100dvh; min-height: 0; }
+.app-layout.app-layout-pos .main-content {
+  display: flex; flex-direction: column; padding: 64px 12px 12px;
+  overflow: hidden; min-height: 0;
+}
+@media (max-width: 1280px) {
+  .app-layout { padding-left: 64px; box-sizing: border-box; }
+  .app-layout.app-layout-pos .main-content { padding: 58px 10px 10px; }
+}
+@media (max-width: 699px) {
+  .app-layout-pos { height: auto; min-height: 100dvh; }
+  .app-layout.app-layout-pos .main-content { height: auto; min-height: 100dvh; overflow: visible; padding: 58px 8px 12px; }
+}
+/* Remove the browser default margin for the authenticated shell only. */
+body:has(.app-layout) { margin: 0; }

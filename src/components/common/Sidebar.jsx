@@ -4,7 +4,6 @@ import { useState, useEffect } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { jwtDecode } from "jwt-decode";
 import "../../assets/common/Sidebar.css";
-import { icons } from "lucide-react";
 
 // 1. Define the Navigation Configuration Object
 const navConfig = [
@@ -60,7 +59,7 @@ export default function Sidebar() {
   const t = useT();
   const location = useLocation();
   const navigate = useNavigate();
-  const [isCollapsed, setIsCollapsed] = useState(false);
+  const [isCollapsed, setIsCollapsed] = useState(() => window.matchMedia("(max-width: 1280px)").matches);
 
   // Notice we default to 'SALES' so it has a safe fallback before the token decodes
   const [user, setUser] = useState({ username: "User", role: "SALES" });
@@ -78,22 +77,10 @@ export default function Sidebar() {
         console.error("Invalid token in sidebar");
       }
     }
-    const handleResize = () => {
-      const isMobile = window.innerWidth < 768;
-      console.log("Window Width:", window.innerWidth, "Is Mobile:", isMobile);
-
-      // Force collapse on small screens
-      setIsCollapsed(isMobile);
-    };
-
-    // 1. Run immediately on load
-    handleResize();
-
-    // 2. Add listener
-    window.addEventListener("resize", handleResize);
-
-    // 3. Cleanup
-    return () => window.removeEventListener("resize", handleResize);
+    const compact = window.matchMedia("(max-width: 1280px)");
+    const handleResize = (event) => setIsCollapsed(event.matches);
+    compact.addEventListener("change", handleResize);
+    return () => compact.removeEventListener("change", handleResize);
   }, []);
 
   const handleLogout = () => {
@@ -111,7 +98,11 @@ export default function Sidebar() {
     <aside className={`sidebar ${isCollapsed ? "collapsed" : ""}`}>
       {/* Toggle Button */}
       <button
+        type="button"
         className="toggle-btn"
+        aria-expanded={!isCollapsed}
+        aria-label={t(isCollapsed ? "Expand menu" : "Collapse menu")}
+        title={t(isCollapsed ? "Expand menu" : "Collapse menu")}
         onClick={() => setIsCollapsed(!isCollapsed)}
       >
         {t(isCollapsed ? "▶" : "◀")}
@@ -145,6 +136,9 @@ export default function Sidebar() {
                   key={idx}
                   to={item.path}
                   className={`nav-link ${isActive ? "active" : ""}`}
+                  aria-label={t(item.name)} title={t(item.name)}
+                  aria-current={isActive ? "page" : undefined}
+                  onClick={() => { if (window.matchMedia("(max-width: 1280px)").matches) setIsCollapsed(true); }}
                 >
                   <span className="nav-icon">{item.icon}</span>
                   {!isCollapsed && (
@@ -159,7 +153,7 @@ export default function Sidebar() {
 
       {/* Sidebar Footer */}
       <div className="sidebar-footer">
-        <button className="logout-btn" onClick={handleLogout}>
+        <button type="button" className="logout-btn" aria-label={t("Logout")} title={t("Logout")} onClick={handleLogout}>
           <span className="nav-icon">🚪</span>
           {!isCollapsed && t("Logout")}
         </button>

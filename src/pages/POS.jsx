@@ -2,7 +2,7 @@ import { T, useT } from "../i18n/LanguageContext";
 import React, { useState, useEffect } from "react";
 import api from "../libs/api";
 import { jwtDecode } from "jwt-decode";
-import { Search, Package, AlertCircle, Printer } from "lucide-react";
+import { Search, Package, AlertCircle, Printer, X } from "lucide-react";
 import "../assets/common/POS.css";
 import CutomerInfoModal from "../components/sales/CustomerInfoModal";
 import Toast from "../components/common/Toast";
@@ -53,6 +53,13 @@ export default function POS() {
   // Search State
   const [activeSearch, setActiveSearch] = useState("");
   const [search, setSearch] = useState("");
+  const [isComposing, setIsComposing] = useState(false);
+  const [inventoryError, setInventoryError] = useState(false);
+  const [searchRetry, setSearchRetry] = useState(0);
+  const [resultKey, setResultKey] = useState(null);
+  const requestKey = JSON.stringify([currentPage, activeSearch, searchRetry]);
+  const searchPending = isComposing || search.trim() !== activeSearch;
+  const resultsBusy = loading || searchPending || resultKey !== requestKey;
 
   const [cart, setCart] = useState([]);
   const [customerName, setCustomerName] = useState("");
@@ -150,37 +157,65 @@ export default function POS() {
   };
   // ------------------------------- //
 
-  const executeSearch = () => {
-    setActiveSearch(search);
+  const executeSearch = (value = search) => {
+    setActiveSearch(value.trim());
     setCurrentPage(1);
   };
 
   const handleKeyDown = (e) => {
-    if (e.key === "Enter") {
+    if (e.key === "Enter" && !isComposing && !e.nativeEvent.isComposing) {
       e.preventDefault();
       executeSearch();
     }
   };
 
+  // Keep the input mounted, and wait briefly before searching the whole catalog.
   useEffect(() => {
+    if (isComposing || search.trim() === activeSearch) return;
+    const timer = setTimeout(() => {
+      setActiveSearch(search.trim());
+      setCurrentPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search, activeSearch, isComposing]);
+
+  useEffect(() => {
+    if (searchPending) return;
+    const controller = new AbortController();
+    let current = true;
     const fetchInventory = async () => {
       setLoading(true);
+      setInventoryError(false);
       try {
-        const response = await api.get(
-          `products/variants/?page=${currentPage}&search=${activeSearch}`,
-        );
-        setVariants(response.data.results || response.data);
-        setHasNext(!!response.data.next);
-        setHasPrev(!!response.data.previous);
+        const response = await api.get("products/variants/", {
+          params: { page: currentPage, search: activeSearch },
+          signal: controller.signal,
+        });
+        if (!current) return;
+        const rows = response.data.results ?? response.data;
+        setVariants(Array.isArray(rows) ? rows : []);
+        setHasNext(Boolean(response.data.next));
+        setHasPrev(Boolean(response.data.previous));
       } catch (err) {
+        if (!current || controller.signal.aborted) return;
         console.error("Failed to fetch inventory:", err);
+        setVariants([]);
+        setHasNext(false);
+        setHasPrev(false);
+        setInventoryError(true);
       } finally {
-        setLoading(false);
+        if (current) {
+          setResultKey(requestKey);
+          setLoading(false);
+        }
       }
     };
-
     fetchInventory();
-  }, [currentPage, activeSearch]);
+    return () => {
+      current = false;
+      controller.abort();
+    };
+  }, [currentPage, activeSearch, searchPending, requestKey]);
 
   const addScannedItemToCart = ({
     variant,
@@ -525,21 +560,17 @@ export default function POS() {
     }
   };
 
-  if (loading && variants.length === 0) {
-    return <div style={styles.loading}><T text={"Loading POS Terminal..."} /></div>;
-  }
-
   return (
-    <div style={styles.page}>
+    <div className="pos-workspace">
       {/* PRODUCTS PANEL */}
-      <div style={styles.productsPanel}>
-        <div style={styles.header}>
+      <section className="pos-products" aria-label={t("Products")}>
+        <div className="pos-header">
           <div>
-            <h1 style={styles.title}><T text={"Point of Sale"} /></h1>
-            <p style={styles.subtitle}>
+            <h1 className="pos-title"><T text={"Point of Sale"} /></h1>
+            <p className="pos-subtitle">
               <T text={"Select products to add to the"} />{t(saleMode === "RETAIL" ? "Retail" : "Wholesale")} <T text={"cart"} /></p>
           </div>
-          <div style={styles.headerActions}>
+          <div className="pos-header-actions">
             <div style={styles.saleModeToggle}>
               <button
                 type="button"
@@ -560,12 +591,12 @@ export default function POS() {
               >
                 <T text={"Wholesale"} /></button>
             </div>
-            <div style={styles.summaryBadge}>{totalItems} <T text={" Items in Cart"} /></div>
+            <div className="pos-count">{totalItems} <T text={" Items in Cart"} /></div>
           </div>
         </div>
 
-        <div style={styles.searchAndScanRow}>
-          <div style={styles.searchWrapper}>
+        <div className="pos-search-row">
+          <div className="pos-search-wrapper">
             <Search size={18} color="#64748b" style={{ marginLeft: "12px" }} />
             <input
               type="text"
@@ -573,36 +604,35 @@ export default function POS() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               onKeyDown={handleKeyDown}
-              style={styles.searchInput}
-              autoFocus
+              className="pos-search-input"
+              aria-label={t("Search SKU, product, color, or size...")}
+              autoComplete="off"
+              autoCorrect="off"
+              spellCheck={false}
+              onCompositionStart={() => setIsComposing(true)}
+              onCompositionEnd={(e) => { setSearch(e.currentTarget.value); setIsComposing(false); }}
             />
-            <button
-              type="button"
-              onClick={executeSearch}
-              style={styles.searchActionBtn}
-            >
-              <T text={"Search"} /></button>
+            {search && <button type="button" className="pos-clear-search"
+              aria-label={t("Clear")} title={t("Clear")}
+              onClick={() => { setSearch(""); executeSearch(""); }}><X size={18} /></button>}
           </div>
           <button
             type="button"
             onClick={() => setIsScannerOpen(true)}
-            style={styles.scanBtn}
+            className="pos-scan-button"
           >
             <T text={"Scan barcode"} /></button>
         </div>
 
-        <div
-          style={{
-            opacity: loading ? 0.5 : 1,
-            transition: "opacity 0.2s",
-            flex: 1,
-            overflowY: "auto",
-            paddingRight: "8px",
-            display: "flex",
-            flexDirection: "column",
-          }}
-        >
-          {variants.length === 0 && !loading ? (
+        <div className="pos-results" aria-busy={resultsBusy}>
+          {resultsBusy ? (
+            <div className="pos-search-status" role="status">{t("Finding...")}</div>
+          ) : inventoryError ? (
+            <div className="pos-search-status" role="alert">
+              {t("Could not load products.")}
+              <button type="button" className="pos-retry" onClick={() => setSearchRetry(n => n + 1)}>{t("Retry")}</button>
+            </div>
+          ) : variants.length === 0 ? (
             <div style={styles.emptyState}>
               <Package
                 size={48}
@@ -614,7 +644,7 @@ export default function POS() {
                 <T text={"Try adjusting your search or scan a different barcode."} /></p>
             </div>
           ) : (
-            <div style={styles.productGrid}>
+            <div className="pos-product-grid">
               {!Array.isArray(variants) || variants.length === 0 ? (
                 <div
                   style={{
@@ -635,17 +665,19 @@ export default function POS() {
                       : v.retail_price;
 
                   return (
-                    <div
+                    <button
+                      type="button"
                       key={v.id}
+                      className="pos-product-card"
+                      disabled={isOutOfStock || resultsBusy}
                       style={{
-                        ...styles.productCard,
                         opacity: isOutOfStock ? 0.6 : 1,
                         cursor: isOutOfStock ? "not-allowed" : "pointer",
                         border: isOutOfStock
                           ? "1px solid #e2e8f0"
                           : "1px solid #bfdbfe",
                       }}
-                      onClick={() => !isOutOfStock && addToCart(v)}
+                      onClick={() => !isOutOfStock && !resultsBusy && addToCart(v)}
                     >
                       <div style={styles.cardHeader}>
                         <div style={styles.productName}>
@@ -682,20 +714,21 @@ export default function POS() {
                           )}
                         </div>
                       </div>
-                    </div>
+                    </button>
                   );
                 })
               )}
             </div>
           )}
 
-          <div style={styles.paginationControls}>
+        </div>
+          <div className="pos-pagination">
             <button
               style={{
                 ...styles.pageBtn,
-                opacity: !hasPrev || loading ? 0.5 : 1,
+                opacity: !hasPrev || resultsBusy ? 0.5 : 1,
               }}
-              disabled={!hasPrev || loading}
+              disabled={!hasPrev || resultsBusy}
               onClick={() => setCurrentPage((prev) => prev - 1)}
             >
               <T text={"← Previous"} /></button>
@@ -703,25 +736,31 @@ export default function POS() {
             <button
               style={{
                 ...styles.pageBtn,
-                opacity: !hasNext || loading ? 0.5 : 1,
+                opacity: !hasNext || resultsBusy ? 0.5 : 1,
               }}
-              disabled={!hasNext || loading}
+              disabled={!hasNext || resultsBusy}
               onClick={() => setCurrentPage((prev) => prev + 1)}
             >
               <T text={"Next →"} /></button>
           </div>
-        </div>
-      </div>
+      </section>
 
       {/* CART PANEL */}
-      <div style={styles.cartPanel}>
-        <h2 style={styles.cartTitle}>
+      <section className="pos-cart" aria-label={t("Current Order")}>
+        <div className="pos-cart-heading">
+        <h2 className="pos-cart-title">
           <T text={"Current Order"} />{" "}
           <strong style={styles.saleModeLabel}>
             ({t(saleMode === "WHOLESALE" ? "Wholesale" : "Retail")})
           </strong>
         </h2>
-        <div style={styles.cartItems}>
+          <div className="pos-total">
+            <span><T text={"Order total"} /></span>
+            <span style={{ color: "#2563eb" }}>{CURRENCY_SYMBOL}{formatPrice(cartTotal)}</span>
+          </div>
+        </div>
+        <div className="pos-cart-scroll">
+        <div className="pos-cart-items">
           {cart.length === 0 ? (
             <div style={styles.emptyCart}><T text={"Cart is empty"} /></div>
           ) : (
@@ -793,11 +832,8 @@ export default function POS() {
           )}
         </div>
 
-        <div style={styles.checkout}>
-          <div style={styles.totalRow}>
-            <span><T text={"Order total"} /></span>
-            <span style={{ color: "#2563eb" }}>{CURRENCY_SYMBOL}{formatPrice(cartTotal)}</span>
-          </div>
+        <div className="pos-checkout">
+
 
           <div style={{ display: "flex", gap: "8px", marginBottom: "12px" }}>
             <input
@@ -930,7 +966,8 @@ export default function POS() {
             <div style={styles.receiptError} role="alert">{receiptError}</div>
           )}
         </div>
-      </div>
+        </div>
+      </section>
 
       <CutomerInfoModal
         isOpen={isCustomerModalOpen}
@@ -1007,51 +1044,6 @@ const styles = {
     padding: "10px 12px",
     fontSize: "12px",
   },
-  page: {
-    display: "flex",
-    flexWrap: "wrap",
-    gap: "24px",
-    padding: "24px",
-    background: "#f8fafc",
-    minHeight: "100vh",
-    alignItems: "flex-start",
-  },
-  productsPanel: {
-    display: "flex",
-    flexDirection: "column",
-    flex: "1 1 60%",
-    minWidth: "350px",
-    background: "#f8fafc",
-    height: "calc(100vh - 48px)",
-    boxSizing: "border-box",
-  },
-  cartPanel: {
-    flex: "1 1 320px",
-    minWidth: "320px",
-    maxWidth: "100%",
-    background: "#fff",
-    borderRadius: "20px",
-    padding: "24px",
-    display: "flex",
-    flexDirection: "column",
-    boxShadow:
-      "0 10px 25px -5px rgba(0,0,0,0.05), 0 8px 10px -6px rgba(0,0,0,0.01)",
-    position: "sticky",
-    top: "24px",
-  },
-  header: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    marginBottom: "20px",
-  },
-  headerActions: {
-    display: "flex",
-    alignItems: "center",
-    gap: "12px",
-    flexWrap: "wrap",
-    justifyContent: "flex-end",
-  },
   saleModeToggle: {
     display: "inline-flex",
     padding: "4px",
@@ -1074,72 +1066,6 @@ const styles = {
     color: "#2563eb",
     boxShadow: "0 1px 3px rgba(15, 23, 42, 0.15)",
   },
-  title: {
-    margin: 0,
-    fontSize: "28px",
-    fontWeight: "800",
-    color: "#0f172a",
-    letterSpacing: "-0.5px",
-  },
-  subtitle: { margin: "4px 0 0 0", color: "#64748b", fontSize: "14px" },
-  summaryBadge: {
-    background: "#1e293b",
-    color: "#fff",
-    padding: "8px 16px",
-    borderRadius: "20px",
-    fontWeight: "700",
-    fontSize: "14px",
-  },
-  searchAndScanRow: {
-    display: "flex",
-    alignItems: "stretch",
-    gap: "12px",
-    marginBottom: "20px",
-  },
-  searchWrapper: {
-    display: "flex",
-    alignItems: "center",
-    flex: 1,
-    minWidth: 0,
-    background: "#fff",
-    borderRadius: "14px",
-    border: "1px solid #dbe3ef",
-    overflow: "hidden",
-    boxShadow: "0 2px 4px rgba(15, 23, 42, 0.03)",
-  },
-  searchInput: {
-    border: "none",
-    outline: "none",
-    width: "100%",
-    padding: "16px 12px",
-    fontSize: "16px",
-    color: "#0f172a",
-    background: "transparent",
-  },
-  searchActionBtn: {
-    background: "#f1f5f9",
-    border: "none",
-    borderLeft: "2px solid #e2e8f0",
-    padding: "0 24px",
-    alignSelf: "stretch",
-    fontWeight: "700",
-    color: "#334155",
-    cursor: "pointer",
-    fontSize: "15px",
-    transition: "background 0.2s",
-  },
-  scanBtn: {
-    flexShrink: 0,
-    border: "none",
-    borderRadius: "14px",
-    background: "#2563eb",
-    color: "#ffffff",
-    padding: "0 20px",
-    fontSize: "14px",
-    fontWeight: "800",
-    cursor: "pointer",
-    boxShadow: "0 6px 16px rgba(37, 99, 235, 0.22)",
-  },
   emptyState: {
     display: "flex",
     flexDirection: "column",
@@ -1160,33 +1086,16 @@ const styles = {
     color: "#0f172a",
   },
   emptyStateText: { margin: 0, fontSize: "14px", color: "#64748b" },
-  productGrid: {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))",
-    gap: "16px",
-    paddingBottom: "24px",
-  },
-  productCard: {
-    background: "#fff",
-    borderRadius: "16px",
-    padding: "16px",
-    boxShadow:
-      "0 4px 6px -1px rgba(0,0,0,0.03), 0 2px 4px -2px rgba(0,0,0,0.03)",
-    display: "flex",
-    flexDirection: "column",
-    gap: "12px",
-    transition: "transform 0.1s, box-shadow 0.1s, border-color 0.2s",
-  },
   cardHeader: { display: "flex", flexDirection: "column", gap: "2px" },
   productName: {
-    fontSize: "16px",
+    fontSize: "14px",
     fontWeight: "700",
     color: "#0f172a",
     lineHeight: "1.2",
   },
   skuText: {
     fontSize: "12px",
-    color: "#94a3b8",
+    color: "#64748b",
     fontFamily: "monospace",
     fontWeight: "600",
   },
@@ -1194,7 +1103,7 @@ const styles = {
   variantBadge: {
     background: "#f1f5f9",
     color: "#475569",
-    padding: "4px 10px",
+    padding: "3px 6px",
     borderRadius: "6px",
     fontSize: "12px",
     fontWeight: "600",
@@ -1206,10 +1115,10 @@ const styles = {
     flexWrap: "wrap",
     gap: "8px",
     marginTop: "auto",
-    paddingTop: "8px",
+    paddingTop: "3px",
   },
   price: {
-    fontSize: "20px",
+    fontSize: "16px",
     fontWeight: "800",
     color: "#2563eb",
     letterSpacing: "-0.5px",
@@ -1220,7 +1129,7 @@ const styles = {
     gap: "4px",
     background: "#dcfce7",
     color: "#166534",
-    padding: "4px 8px",
+    padding: "3px 6px",
     borderRadius: "20px",
     fontSize: "12px",
     fontWeight: "700",
@@ -1231,7 +1140,7 @@ const styles = {
     gap: "4px",
     background: "#fef08a",
     color: "#854d0e",
-    padding: "4px 8px",
+    padding: "3px 6px",
     borderRadius: "20px",
     fontSize: "12px",
     fontWeight: "700",
@@ -1242,19 +1151,12 @@ const styles = {
     gap: "4px",
     background: "#fee2e2",
     color: "#991b1b",
-    padding: "4px 8px",
+    padding: "3px 6px",
     borderRadius: "20px",
     fontSize: "12px",
     fontWeight: "700",
   },
-  cartTitle: {
-    marginTop: 0,
-    marginBottom: "20px",
-    color: "#0f172a",
-    fontSize: "20px",
-  },
   saleModeLabel: { color: "#2563eb", fontSize: "14px" },
-  cartItems: { maxHeight: "420px", overflowY: "auto", paddingRight: "8px" },
   emptyCart: {
     textAlign: "center",
     color: "#94a3b8",
@@ -1265,7 +1167,7 @@ const styles = {
     display: "flex",
     flexDirection: "column",
     alignItems: "stretch",
-    padding: "16px 0",
+    padding: "10px 0",
     borderBottom: "1px solid #f1f5f9",
   },
   cartItemTop: {
@@ -1317,10 +1219,10 @@ const styles = {
     marginBottom: "4px",
   },
   cartName: { color: "#64748b", fontSize: "13px" },
-  qtyBox: { display: "flex", alignItems: "center", gap: "12px" },
+  qtyBox: { display: "flex", alignItems: "center", gap: "4px" },
   qtyBtn: {
-    width: "32px",
-    height: "32px",
+    width: "44px",
+    height: "44px",
     borderRadius: "8px",
     border: "none",
     cursor: "pointer",
@@ -1334,7 +1236,7 @@ const styles = {
     transition: "background 0.1s",
   },
   qtyInput: {
-    width: "48px",
+    width: "44px",
     textAlign: "center",
     fontWeight: "700",
     color: "#0f172a",
@@ -1352,7 +1254,7 @@ const styles = {
     cursor: "pointer", whiteSpace: "nowrap",
   },
   paymentPanel: {
-    padding: "14px", background: "#f8fafc", border: "1px solid #e2e8f0",
+    padding: "10px", background: "#f8fafc", border: "1px solid #e2e8f0",
     borderRadius: "12px", marginBottom: "14px",
   },
   paymentPanelHeader: { fontWeight: 800, fontSize: "15px", marginBottom: "12px", color: "#0f172a" },
@@ -1375,19 +1277,10 @@ const styles = {
     marginBottom: "14px", fontSize: "13px", border: "1px solid #fde68a",
     lineHeight: 1.5,
   },
-  checkout: { marginTop: "24px", paddingTop: "24px" },
-  totalRow: {
-    display: "flex",
-    justifyContent: "space-between",
-    fontSize: "24px",
-    fontWeight: "800",
-    color: "#0f172a",
-    marginBottom: "24px",
-  },
   input: {
     width: "100%",
-    padding: "14px",
-    marginBottom: "12px",
+    padding: "10px",
+    marginBottom: "8px",
     borderRadius: "10px",
     border: "1px solid #cbd5e1",
     boxSizing: "border-box",
@@ -1417,22 +1310,8 @@ const styles = {
     fontWeight: "500",
     border: "1px solid #fecaca",
   },
-  loading: {
-    padding: "60px",
-    textAlign: "center",
-    color: "#64748b",
-    fontWeight: "500",
-  },
-  paginationControls: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginTop: "auto",
-    paddingTop: "16px",
-    background: "#f8fafc",
-  },
   pageBtn: {
-    padding: "10px 20px",
+    padding: "10px 12px",
     borderRadius: "8px",
     border: "1px solid #cbd5e1",
     background: "#fff",
@@ -1441,10 +1320,4 @@ const styles = {
     color: "#334155",
   },
   pageIndicator: { fontWeight: "600", color: "#0f172a" },
-  cartUnitPrice: {
-    marginTop: "4px",
-    color: "#2563eb",
-    fontSize: "12px",
-    fontWeight: "700",
-  },
 };

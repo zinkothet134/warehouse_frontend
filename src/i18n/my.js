@@ -1,5 +1,9 @@
 // UI translations only. IDs, SKU, product names and backend enum values remain unchanged.
 export const my = {
+  "Could not load products.": "ကုန်ပစ္စည်းစာရင်း ဖွင့်၍မရပါ။",
+  "Retry": "ထပ်မံကြိုးစားရန်",
+  "Expand menu": "မီနူးချဲ့ရန်",
+  "Collapse menu": "မီနူးချုံ့ရန်",
   // Navigation and common actions
   "English": "အင်္ဂလိပ်", "Myanmar": "မြန်မာ", "Language": "ဘာသာစကား",
   "Overview": "အနှစ်ချုပ်", "Dashboard": "အနှစ်ချုပ်စာမျက်နှာ", "Catalog & Inventory": "ကုန်ပစ္စည်းစာရင်းနှင့် လက်ကျန်",

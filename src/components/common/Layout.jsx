@@ -1,10 +1,11 @@
-import { Outlet } from "react-router-dom";
+import { Outlet, useLocation } from "react-router-dom";
 import Sidebar from "./Sidebar";
 import "../../assets/common/Layout.css";
 
 export default function Layout() {
+  const isPOS = useLocation().pathname.replace(/\/$/, "") === "/pos";
   return (
-    <div className="app-layout">
+    <div className={`app-layout${isPOS ? " app-layout-pos" : ""}`}>
       {/* The Sidebar stays locked on the left */}
       <Sidebar />
 
