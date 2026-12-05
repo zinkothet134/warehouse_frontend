@@ -1,9 +1,10 @@
-import { T, useT } from "../i18n/LanguageContext";
-import React, { useState, useEffect, useMemo } from "react";
+import { T, useT, useLanguage } from "../i18n/LanguageContext";
+import React, { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import api from "../libs/api";
 import {
   Search,
+  X,
   Plus,
   Package,
   ChevronDown,
@@ -16,6 +17,8 @@ import EditModal from "../components/common/EditModal";
 
 export default function Products() {
   const t = useT();
+  const { language } = useLanguage();
+  const label = (en, mm) => language === "my" ? mm : en;
   const navigate = useNavigate();
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -42,47 +45,73 @@ export default function Products() {
   const [editError, setEditError] = useState(null);
 
   // Pagination State
-  const [currentPage, setCurrentPage] = useState(1);
+  const [criteria, setCriteria] = useState({ page: 1, search: "", ordering: "-id" });
+  const { page: currentPage, search: activeSearch, ordering } = criteria;
   const [hasNext, setHasNext] = useState(false);
   const [hasPrev, setHasPrev] = useState(false);
-
   const [search, setSearch] = useState("");
-  const [activeSearch, setActiveSearch] = useState("");
+  const [refresh, setRefresh] = useState(0);
   const [expandedRowId, setExpandedRowId] = useState(null);
-
-  const executeSearch = () => {
-    setActiveSearch(search);
-    setCurrentPage(1);
-  };
-
-  const handleKeyDown = (e) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      executeSearch();
-    }
-  };
+  const searchPending = search.trim() !== activeSearch;
+  const busy = loading || searchPending;
 
   useEffect(() => {
-    fetchCatalog();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentPage, activeSearch]);
+    if (!searchPending) return;
+    const timer = setTimeout(() => {
+      setLoading(true);
+      setExpandedRowId(null);
+      setCriteria(prev => ({ ...prev, page: 1, search: search.trim() }));
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search, searchPending]);
 
-  const fetchCatalog = async () => {
-    setLoading(true);
-    try {
-      const response = await api.get(
-        `products/catalog/?page=${currentPage}&search=${activeSearch}`,
-      );
-      setProducts(response.data.results || response.data);
-      setTotalProducts(response.data.count || 0);
-      setHasNext(!!response.data.next);
-      setHasPrev(!!response.data.previous);
-    } catch (err) {
-      setError("Failed to load product catalog.");
-    } finally {
-      setLoading(false);
+  const clearSearch = () => {
+    setSearch("");
+    if (activeSearch !== "" || currentPage !== 1) {
+      setLoading(true);
+      setExpandedRowId(null);
+      setCriteria(prev => ({ ...prev, page: 1, search: "" }));
     }
   };
+  const changeSort = (value) => {
+    setLoading(true);
+    setExpandedRowId(null);
+    setCriteria(prev => ({ ...prev, page: 1, ordering: value, search: search.trim() }));
+  };
+  const changePage = (delta) => {
+    setLoading(true);
+    setExpandedRowId(null);
+    setCriteria(prev => ({ ...prev, page: prev.page + delta }));
+  };
+  const fetchCatalog = () => setRefresh(n => n + 1);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let live = true;
+    setLoading(true);
+    setError(null);
+    api.get("products/catalog/", {
+      params: { page: currentPage, search: activeSearch, ordering },
+      signal: controller.signal,
+    }).then(({ data }) => {
+      if (!live) return;
+      const rows = data.results || data;
+      setProducts(rows);
+      setTotalProducts(data.count ?? rows.length);
+      setHasNext(Boolean(data.next));
+      setHasPrev(Boolean(data.previous));
+    }).catch(err => {
+      if (!live) return;
+      if (err.response?.status === 404 && currentPage > 1) {
+        setCriteria(prev => ({ ...prev, page: prev.page - 1 }));
+        return;
+      }
+      setError("Failed to load product catalog.");
+    }).finally(() => {
+      if (live) setLoading(false);
+    });
+    return () => { live = false; controller.abort(); };
+  }, [currentPage, activeSearch, ordering, refresh]);
 
   const toggleRow = (productId) => {
     setExpandedRowId((prev) => (prev === productId ? null : productId));
@@ -186,22 +215,40 @@ export default function Products() {
           <Search size={18} color="#64748b" style={{ marginLeft: "12px" }} />
           <input
             type="text"
-            placeholder={t("Search products by name...")}
+            placeholder={label("Search name, brand, SKU, barcode...", "အမည်၊ အမှတ်တံဆိပ်၊ SKU၊ ဘားကုဒ် ရှာရန်...")}
+            aria-label={label("Search products", "ပစ္စည်းရှာရန်")}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            onKeyDown={handleKeyDown}
             style={styles.searchInput}
           />
-          <button onClick={executeSearch} style={styles.searchActionBtn}>
-            <T text={"Search"} /></button>
+          {search && <button type="button" onClick={clearSearch} style={styles.searchActionBtn}
+            aria-label={label("Clear search", "ရှာဖွေမှု ရှင်းရန်")}><X size={18} /></button>}
+        </div>
+        <div style={styles.sortWrapper}>
+          <label htmlFor="catalog-sort" style={styles.sortLabel}>{label("Sort by", "စီရန်")}</label>
+          <select id="catalog-sort" value={ordering} onChange={e => changeSort(e.target.value)} style={styles.sortSelect}>
+            {[
+              ["-id", "Newest first", "အသစ်မှ အဟောင်းသို့"],
+              ["id", "Oldest first", "အဟောင်းမှ အသစ်သို့"],
+              ["name", "Name A–Z", "အမည် (အတက်)"],
+              ["-name", "Name Z–A", "အမည် (အဆင်း)"],
+              ["brand__name", "Brand A–Z", "အမှတ်တံဆိပ် (အတက်)"],
+              ["-brand__name", "Brand Z–A", "အမှတ်တံဆိပ် (အဆင်း)"],
+              ["category__name", "Category A–Z", "အမျိုးအစား (အတက်)"],
+              ["-category__name", "Category Z–A", "အမျိုးအစား (အဆင်း)"],
+            ].map(([value, en, mm]) => <option key={value} value={value}>{label(en, mm)}</option>)}
+          </select>
         </div>
       </div>
 
+      <div role="status" style={{ minHeight: 24, marginBottom: 8, color: "#475569", fontSize: 13 }}>
+        {busy ? label("Searching…", "ရှာဖွေနေသည်…") : !error ? `${totalProducts} ${label("matching products", "ကိုက်ညီသော ပစ္စည်းများ")}` : ""}
+      </div>
       {/* MAIN TABLE */}
       {loading && products.length === 0 ? (
         <div style={styles.emptyCard}><T text={"Loading catalog..."} /></div>
       ) : error ? (
-        <div style={styles.errorCard}>{error}</div>
+        <div style={styles.errorCard}>{label(error, "ပစ္စည်းစာရင်း ရယူ၍ မရပါ။")} <button style={styles.pageBtn} onClick={fetchCatalog}>{label("Retry", "ထပ်စမ်းရန်")}</button></div>
       ) : products.length === 0 ? (
         <div style={styles.emptyCard}>
           <Package size={48} color="#cbd5e1" style={{ marginBottom: "16px" }} />
@@ -212,7 +259,8 @@ export default function Products() {
         <div
           style={{
             ...styles.tableContainer,
-            opacity: loading ? 0.6 : 1,
+            opacity: busy ? 0.6 : 1,
+            pointerEvents: busy ? "none" : "auto",
             transition: "opacity 0.2s",
           }}
         >
@@ -403,21 +451,21 @@ export default function Products() {
       {totalProducts > 0 && (
         <div style={styles.pagination}>
           <button
-            disabled={!hasPrev || loading}
-            onClick={() => setCurrentPage((p) => p - 1)}
+            disabled={!hasPrev || busy}
+            onClick={() => changePage(-1)}
             style={{
               ...styles.pageBtn,
-              opacity: !hasPrev || loading ? 0.5 : 1,
+              opacity: !hasPrev || busy ? 0.5 : 1,
             }}
           >
             <T text={"← Previous"} /></button>
           <div style={styles.pageInfo}><T text={"Page "} />{currentPage}</div>
           <button
-            disabled={!hasNext || loading}
-            onClick={() => setCurrentPage((p) => p + 1)}
+            disabled={!hasNext || busy}
+            onClick={() => changePage(1)}
             style={{
               ...styles.pageBtn,
-              opacity: !hasNext || loading ? 0.5 : 1,
+              opacity: !hasNext || busy ? 0.5 : 1,
             }}
           >
             <T text={"Next →"} /></button>
@@ -504,12 +552,12 @@ export default function Products() {
 }
 
 const styles = {
-  page: { padding: "32px", background: "#f8fafc", minHeight: "100vh" },
+  page: { padding: "clamp(12px, 2vw, 24px)", minWidth: 0, background: "#f8fafc", minHeight: "100vh" },
   header: {
     display: "flex",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: "28px",
+    marginBottom: "18px",
     flexWrap: "wrap",
     gap: "16px",
   },
@@ -541,7 +589,7 @@ const styles = {
     alignItems: "center",
     flexWrap: "wrap",
     gap: "16px",
-    marginBottom: "24px",
+    marginBottom: "12px",
   },
   statsPill: {
     display: "flex",
@@ -560,8 +608,10 @@ const styles = {
     background: "#fff",
     borderRadius: "8px",
     border: "1px solid #cbd5e1",
-    flex: "1 1 300px",
-    maxWidth: "500px",
+    flex: "1 1 240px",
+    minWidth: 0,
+    maxWidth: "none",
+    minHeight: 44,
     overflow: "hidden",
     boxShadow: "0 1px 2px rgba(0,0,0,0.02)",
   },
@@ -570,7 +620,8 @@ const styles = {
     outline: "none",
     width: "100%",
     padding: "10px 12px",
-    fontSize: "14px",
+    fontSize: "16px",
+    minWidth: 0,
     color: "#0f172a",
     background: "transparent",
   },
@@ -578,7 +629,10 @@ const styles = {
     background: "#f8fafc",
     border: "none",
     borderLeft: "1px solid #cbd5e1",
-    padding: "0 20px",
+    padding: "0 12px",
+    minWidth: 44,
+    display: "grid",
+    placeItems: "center",
     alignSelf: "stretch",
     fontWeight: "600",
     color: "#334155",
@@ -587,6 +641,9 @@ const styles = {
     transition: "background 0.2s",
   },
 
+  sortWrapper: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", minWidth: 0 },
+  sortLabel: { color: "#475569", fontSize: 13, fontWeight: 600 },
+  sortSelect: { minHeight: 44, maxWidth: "100%", border: "1px solid #cbd5e1", borderRadius: 8, padding: "8px 10px", fontSize: 16, background: "#fff", color: "#0f172a" },
   tableContainer: {
     background: "#fff",
     borderRadius: "12px",
@@ -601,7 +658,7 @@ const styles = {
     whiteSpace: "nowrap",
   },
   th: {
-    padding: "16px 20px",
+    padding: "12px 14px",
     borderBottom: "1px solid #e2e8f0",
     color: "#64748b",
     fontWeight: "600",
@@ -616,7 +673,7 @@ const styles = {
   },
   trExpanded: { background: "#f8fafc" },
   td: {
-    padding: "16px 20px",
+    padding: "12px 14px",
     color: "#475569",
     fontSize: "14px",
     verticalAlign: "middle",
@@ -642,7 +699,7 @@ const styles = {
   nestedTd: { padding: 0, borderBottom: "1px solid #e2e8f0" },
   nestedContainer: {
     background: "#f8fafc",
-    padding: "16px 40px 24px 40px",
+    padding: "12px 16px",
     borderLeft: "4px solid #2563eb",
   },
   nestedTable: {
@@ -697,7 +754,8 @@ const styles = {
     alignItems: "center",
   },
   pageBtn: {
-    padding: "8px 16px",
+    padding: "10px 14px",
+    minHeight: 44,
     borderRadius: "8px",
     border: "1px solid #cbd5e1",
     background: "#fff",
