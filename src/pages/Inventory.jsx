@@ -1,4 +1,4 @@
-import { T, useT } from "../i18n/LanguageContext";
+import { T, useT, useLanguage } from "../i18n/LanguageContext";
 // src/pages/Inventory.jsx
 
 import React, { useState, useEffect } from "react";
@@ -7,6 +7,8 @@ import api from "../libs/api";
 
 export default function Inventory() {
   const t = useT();
+  const { language } = useLanguage();
+  const label = (en, my) => language === "my" ? my : en;
   const [stockLevels, setStockLevels] = useState([]);
   const [totalDatabaseSKUs, setTotalDatabaseSKUs] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -21,14 +23,25 @@ export default function Inventory() {
   const [search, setSearch] = useState("");
   const [activeSearch, setActiveSearch] = useState("");
 
+  const [ordering, setOrdering] = useState("variant__product__name");
+  const [retry, setRetry] = useState(0);
+  const pendingSearch = search.trim() !== activeSearch;
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setActiveSearch(search.trim());
+      setCurrentPage(1);
+    }, search.trim() ? 300 : 0);
+    return () => clearTimeout(timer);
+  }, [search]);
+
   const executeSearch = () => {
-    if (search === activeSearch && currentPage === 1) return;
-    setActiveSearch(search);
+    setActiveSearch(search.trim());
     setCurrentPage(1);
   };
 
   const handleKeyDown = (e) => {
-    if (e.key === "Enter") {
+    if (e.key === "Enter" && !e.nativeEvent.isComposing) {
       e.preventDefault();
       executeSearch();
     }
@@ -36,6 +49,7 @@ export default function Inventory() {
 
   useEffect(() => {
     const controller = new AbortController();
+    let active = true;
 
     const fetchInventory = async () => {
       setLoading(true);
@@ -44,30 +58,32 @@ export default function Inventory() {
         // 1. Removed the leading slash so it respects the api.js baseURL
         // 2. Wrapped activeSearch in encodeURIComponent for safety
         const response = await api.get(
-          `inventory/levels/?page=${currentPage}&search=${encodeURIComponent(activeSearch)}`,
-          { signal: controller.signal },
+          "inventory/levels/",
+          { signal: controller.signal, params: { page: currentPage, search: activeSearch, ordering } },
         );
 
+        if (!active) return;
         setStockLevels(response.data.results || response.data);
-        setTotalDatabaseSKUs(response.data.count || 0);
+        setTotalDatabaseSKUs(response.data.count ?? (Array.isArray(response.data) ? response.data.length : 0));
 
         setHasNext(!!response.data.next);
         setHasPrev(!!response.data.previous);
       } catch (err) {
-        if (err.name !== "CanceledError" && err.code !== "ERR_CANCELED") {
-          setError("Failed to load inventory data.");
+        if (active && err.name !== "CanceledError" && err.code !== "ERR_CANCELED") {
+          setError(true);
         }
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
 
     fetchInventory();
 
     return () => {
+      active = false;
       controller.abort();
     };
-  }, [currentPage, activeSearch]);
+  }, [currentPage, activeSearch, ordering, retry]);
 
   const lowStockCount = Array.isArray(stockLevels)
     ? stockLevels.filter((item) => item.is_low_stock).length
@@ -94,7 +110,7 @@ export default function Inventory() {
 
       {/* STATS */}
       <div style={styles.statsGrid}>
-        <StatCard title={t("Total Unique SKUs")} value={totalDatabaseSKUs} />
+        <StatCard title={label("Matching stock records", "ကိုက်ညီသော စတော့စာရင်းများ")} value={totalDatabaseSKUs} />
         <StatCard
           title={t("Total Quantity (This Page)")}
           value={totalQuantityOnPage}
@@ -106,27 +122,51 @@ export default function Inventory() {
         />
       </div>
 
-      {/* SEARCH */}
+      {/* LIVE SEARCH AND SORT */}
       <div style={styles.searchWrapper}>
-        <input
-          type="text"
-          placeholder={t("Search SKU, Product or Location... (Press Enter)")}
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          onKeyDown={handleKeyDown}
-          style={styles.searchInput}
-        />
-        <button onClick={executeSearch} style={styles.searchActionBtn}>
-          <T text={"Search"} /></button>
+        <div style={styles.searchGroup}>
+          <input type="search" aria-label={label("Search stock", "စတော့ရှာရန်")}
+            placeholder={label("Search product, SKU, barcode, location...", "ပစ္စည်း၊ SKU၊ ဘားကုဒ်၊ နေရာ ရှာရန်...")}
+            value={search} onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={handleKeyDown} style={styles.searchInput} />
+          {search && <button type="button" style={styles.searchActionBtn}
+            aria-label={label("Clear search", "ရှာဖွေမှုရှင်းရန်")}
+            onClick={() => { setSearch(""); setActiveSearch(""); setCurrentPage(1); }}>×</button>}
+        </div>
+        <label style={styles.sortGroup}>
+          {label("Sort by", "စီရန်")}
+          <select style={styles.sortSelect} value={ordering} onChange={(e) => {
+            setOrdering(e.target.value); setCurrentPage(1);
+          }}>
+            {[
+              ["variant__product__name", "Product A–Z", "ပစ္စည်းအမည် (အတက်)"],
+              ["-variant__product__name", "Product Z–A", "ပစ္စည်းအမည် (အဆင်း)"],
+              ["variant__sku", "SKU A–Z", "SKU (အတက်)"],
+              ["-variant__sku", "SKU Z–A", "SKU (အဆင်း)"],
+              ["location__name", "Location A–Z", "နေရာ (အတက်)"],
+              ["-location__name", "Location Z–A", "နေရာ (အဆင်း)"],
+              ["quantity_on_hand", "Quantity: low to high", "လက်ကျန် အနည်းမှအများ"],
+              ["-quantity_on_hand", "Quantity: high to low", "လက်ကျန် အများမှအနည်း"],
+              ["stock_status", "Low stock first", "လက်ကျန်နည်းသည်များ အရင်"],
+              ["-stock_status", "In stock first", "လက်ကျန်ရှိသည်များ အရင်"],
+              ["-last_updated", "Recently updated", "နောက်ဆုံးပြင်ဆင်ထားသည်များ"],
+              ["last_updated", "Oldest updated", "အရင်ပြင်ဆင်ထားသည်များ"],
+            ].map(([value, en, my]) => <option key={value} value={value}>{label(en, my)}</option>)}
+          </select>
+        </label>
       </div>
-
-      {/* ERROR & LOADING STATES */}
-      {error && <div style={styles.error}>{error}</div>}
+      <div role="status" style={{ color: "#475569", fontSize: 14, marginBottom: 12 }}>
+        {loading || pendingSearch ? label("Searching…", "ရှာဖွေနေသည်…") : error ? label("Results unavailable", "ရလဒ်မရရှိပါ") : `${totalDatabaseSKUs} ${label("stock records found", "စတော့စာရင်း တွေ့ရှိသည်")}`}
+      </div>
+      {error && <div style={styles.error}>
+        {label("Failed to load inventory data.", "စတော့စာရင်း ရယူ၍မရပါ။")}{" "}
+        <button type="button" style={styles.pageBtn} onClick={() => setRetry(n => n + 1)}>{label("Retry", "ထပ်မံကြိုးစားရန်")}</button>
+      </div>}
 
       {/* INVENTORY TABLE */}
       <div
         style={{
-          opacity: loading && stockLevels.length > 0 ? 0.5 : 1,
+          opacity: (loading || pendingSearch || error) && stockLevels.length > 0 ? 0.5 : 1,
           transition: "opacity 0.2s",
         }}
       >
@@ -206,7 +246,7 @@ export default function Inventory() {
         <div style={styles.paginationControls}>
           <button
             style={styles.pageBtn}
-            disabled={!hasPrev || loading}
+            disabled={!hasPrev || loading || pendingSearch || !!error}
             onClick={() => setCurrentPage((prev) => prev - 1)}
           >
             <T text={"← Previous"} /></button>
@@ -215,7 +255,7 @@ export default function Inventory() {
 
           <button
             style={styles.pageBtn}
-            disabled={!hasNext || loading}
+            disabled={!hasNext || loading || pendingSearch || !!error}
             onClick={() => setCurrentPage((prev) => prev + 1)}
           >
             <T text={"Next →"} /></button>
@@ -238,7 +278,7 @@ const styles = {
   page: {
     maxWidth: "1400px",
     margin: "0 auto",
-    padding: "32px",
+    padding: "clamp(12px, 2vw, 24px)",
     background: "#f8fafc",
     minHeight: "100vh",
   },
@@ -284,18 +324,18 @@ const styles = {
   },
   statsGrid: {
     display: "grid",
-    gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))",
+    gridTemplateColumns: "repeat(auto-fit,minmax(min(100%, 155px),1fr))",
     gap: "16px",
     marginBottom: "24px",
   },
   statCard: {
     background: "#fff",
     borderRadius: "12px",
-    padding: "20px",
+    padding: "14px",
     boxShadow: "0 1px 3px rgba(0,0,0,.02)",
     border: "1px solid #e2e8f0",
   },
-  statValue: { fontSize: "32px", fontWeight: "700" },
+  statValue: { fontSize: "26px", fontWeight: "700" },
   statTitle: {
     marginTop: "8px",
     color: "#64748b",
@@ -305,30 +345,21 @@ const styles = {
 
   // New Search Styles
   searchWrapper: {
-    display: "flex",
-    gap: "12px",
-    marginBottom: "24px",
+    display: "flex", flexWrap: "wrap", alignItems: "center",
+    gap: "10px", marginBottom: "12px",
   },
+  searchGroup: { display: "flex", flex: "1 1 260px", minWidth: 0, gap: 6 },
   searchInput: {
-    flex: 1,
-    padding: "12px 16px",
-    borderRadius: "10px",
-    border: "1px solid #cbd5e1",
-    boxSizing: "border-box",
-    fontSize: "14px",
-    outline: "none",
-    boxShadow: "0 1px 3px rgba(0,0,0,0.02)",
+    flex: 1, minWidth: 0, minHeight: 44, padding: "10px 12px",
+    borderRadius: 8, border: "1px solid #cbd5e1", boxSizing: "border-box",
+    fontSize: 16, color: "#0f172a", background: "#fff",
   },
   searchActionBtn: {
-    padding: "0 24px",
-    background: "#0f172a",
-    color: "#fff",
-    border: "none",
-    borderRadius: "10px",
-    fontWeight: "600",
-    cursor: "pointer",
-    transition: "background 0.2s",
+    minWidth: 44, minHeight: 44, background: "#fff", color: "#334155",
+    border: "1px solid #cbd5e1", borderRadius: 8, fontSize: 22, cursor: "pointer",
   },
+  sortGroup: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8, color: "#334155", fontSize: 14 },
+  sortSelect: { minHeight: 44, maxWidth: "100%", padding: "8px 10px", border: "1px solid #cbd5e1", borderRadius: 8, background: "#fff", color: "#0f172a", fontSize: 16 },
 
   // MODERN TABLE STYLES
   tableContainer: {
@@ -346,7 +377,7 @@ const styles = {
     whiteSpace: "nowrap",
   },
   th: {
-    padding: "16px 20px",
+    padding: "12px 12px",
     borderBottom: "1px solid #e2e8f0",
     color: "#64748b",
     fontWeight: "600",
@@ -357,7 +388,7 @@ const styles = {
   },
   tr: { borderBottom: "1px solid #f1f5f9" },
   td: {
-    padding: "16px 20px",
+    padding: "12px 12px",
     color: "#475569",
     fontSize: "14px",
     verticalAlign: "middle",
