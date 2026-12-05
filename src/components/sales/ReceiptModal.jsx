@@ -247,7 +247,7 @@ export default function ReceiptModal({ order, onClose }) {
             </div>
             <div style={styles.metaRow}>
               <span><T text={"Payment:"} /></span>
-              <span style={styles.metaValue}>{t(order.payment_method)}</span>
+              <span style={styles.metaValue}>{t(({CASH:"Cash", CARD:"Card", BANK:"Bank", KPAY:"KPay", AYA_PAY:"AYA Pay", TRANSFER:"Bank / Mobile Transfer", BANK_TRANSFER:"Bank / Mobile Transfer"}[order.payment_method] || order.payment_method))}</span>
             </div>
             <div style={styles.metaRow}>
               <span><T text={"Status:"} /></span>

@@ -74,7 +74,7 @@ export const my = {
   "Enter a valid price greater than zero (max 2 decimals).": "သုညထက်ကြီးသော မှန်ကန်သည့်စျေးနှုန်း ထည့်ပါ (ဒဿမ ၂ နေရာအထိ)။",
   "Negotiated price — the backend verifies your Admin role at checkout.": "ညှိနှိုင်းစျေး — ငွေရှင်းချိန်တွင် Admin အခွင့်အရေးကို စစ်ဆေးပါမည်။",
   "+ Details": "+ အသေးစိတ်", "Payment method": "ငွေပေးချေမှုနည်းလမ်း",
-  "Card": "ကတ်", "Cash": "ငွေသား", "Customer payment": "ဝယ်ယူသူငွေပေးချေမှု",
+  "Card": "ကတ်", "Cash": "ငွေသား", "Bank": "ဘဏ်ငွေလွှဲ", "KPay": "KPay", "AYA Pay": "AYA Pay", "Customer payment": "ဝယ်ယူသူငွေပေးချေမှု",
   "Pay full order amount": "စုစုပေါင်းငွေ အပြည့်ပေးချေရန်",
   "Amount paid now": "ယခု ပေးချေငွေ", "Amount Received": "လက်ခံရရှိငွေ",
   "Amount paid": "ပေးချေပြီးငွေ", "Remaining balance": "ပေးရန်ကျန်ငွေ",

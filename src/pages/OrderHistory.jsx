@@ -305,7 +305,7 @@ export default function OrderHistory() {
                     <strong style={{ color: "#0f172a" }}>{order.customer_name || "Walk-in Customer"}</strong>
                   </td>
                   <td style={styles.td}>{order.order_type || "RETAIL"}</td>
-                  <td style={styles.td}>{order.payment_method || "—"}</td>
+                  <td style={styles.td}>{order.payment_method ? t(({CASH:"Cash", CARD:"Card", BANK:"Bank", KPAY:"KPay", AYA_PAY:"AYA Pay", TRANSFER:"Bank / Mobile Transfer", BANK_TRANSFER:"Bank / Mobile Transfer"}[order.payment_method] || order.payment_method)) : "—"}</td>
                   <td style={styles.td}><strong>{money(order.total_amount)}</strong></td>
                   <td style={styles.td}>{order.payment_status === "UNVERIFIED" ? "—" : money(order.amount_paid)}</td>
                   <td style={{ ...styles.td, color: Number(order.balance_due) > 0 ? "#b91c1c" : "#475569", fontWeight: 700 }}>
@@ -384,7 +384,7 @@ export default function OrderHistory() {
                   <div key={p.id} style={paymentStyles.historyRow}>
                     <div>
                       <strong>{money(p.amount)}</strong>
-                      <div style={paymentStyles.muted}>{prettyDate(p.created_at)} · {p.payment_method} · {p.source}</div>
+                      <div style={paymentStyles.muted}>{prettyDate(p.created_at)} · {t(({CASH:"Cash", CARD:"Card", BANK:"Bank", KPAY:"KPay", AYA_PAY:"AYA Pay", TRANSFER:"Bank / Mobile Transfer", BANK_TRANSFER:"Bank / Mobile Transfer"}[p.payment_method] || p.payment_method))} · {p.source}</div>
                       {p.notes && <div style={paymentStyles.muted}>{p.notes}</div>}
                       {p.received_by && <div style={paymentStyles.muted}><T text={"Received by: "} />{p.received_by}</div>}
                     </div>
@@ -406,8 +406,10 @@ export default function OrderHistory() {
                 <label style={paymentStyles.label} htmlFor="collection-method"><T text={"Payment method"} /></label>
                 <select id="collection-method" style={paymentStyles.input} value={collection.payment_method}
                   onChange={(e) => changeCollection("payment_method", e.target.value)} disabled={isCollecting}>
-                  <option value="CASH"><T text={"Cash"} /></option><option value="CARD"><T text={"Card"} /></option>
-                  <option value="TRANSFER"><T text={"Bank / Mobile Transfer"} /></option>
+                              <option value="CASH">{t("Cash")}</option>
+            <option value="BANK">{t("Bank")}</option>
+            <option value="KPAY">{t("KPay")}</option>
+            <option value="AYA_PAY">{t("AYA Pay")}</option>
                 </select>
                 <label style={paymentStyles.label} htmlFor="collection-notes"><T text={"Notes (optional)"} /></label>
                 <textarea id="collection-notes" rows={2} maxLength={2000} value={collection.notes}

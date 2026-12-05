@@ -11,7 +11,7 @@ export default function CutomerInfoModal({
   const t = useT();
   const [formData, setFormData] = useState({
     name: "",
-    email: "",
+    email: "default@gmail.com",
     phone: "",
     address: "",
   });
@@ -21,7 +21,7 @@ export default function CutomerInfoModal({
     if (isOpen && initialData) {
       setFormData({
         name: initialData.name || "",
-        email: initialData.email || "",
+        email: initialData.email || "default@gmail.com",
         phone: initialData.phone || "",
         address: initialData.address || "",
       });
@@ -72,7 +72,7 @@ export default function CutomerInfoModal({
               name="email"
               value={formData.email}
               onChange={handleChange}
-              placeholder={t("john@example.com")}
+              placeholder="default@gmail.com"
               style={styles.input}
             />
           </div>

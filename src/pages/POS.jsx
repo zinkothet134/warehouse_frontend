@@ -64,14 +64,14 @@ export default function POS() {
   const [cart, setCart] = useState([]);
   const [customerName, setCustomerName] = useState("");
   const [customerDetails, setCustomerDetails] = useState({
-    email: "",
+    email: "default@gmail.com",
     phone: "",
     address: "",
   });
   const [isCustomerModalOpen, setIsCustomerModalOpen] = useState(false);
 
   const [saleMode, setSaleMode] = useState("RETAIL");
-  const [paymentMethod, setPaymentMethod] = useState("CARD");
+  const [paymentMethod, setPaymentMethod] = useState("CASH");
   const [paymentMode, setPaymentMode] = useState("FULL");
   const [amountPaidInput, setAmountPaidInput] = useState("0");
   const [paymentDueDate, setPaymentDueDate] = useState("");
@@ -486,7 +486,7 @@ export default function POS() {
       setCheckoutError("Customer name is required for an outstanding balance.");
       return;
     }
-    if (balanceMinor > 0 && !customerDetails.phone.trim() && !customerDetails.email.trim()) {
+    if (balanceMinor > 0 && !customerDetails.phone.trim() && (!customerDetails.email.trim() || customerDetails.email.trim().toLowerCase() === "default@gmail.com")) {
       setCheckoutError("Add a customer phone number or email for payment follow-up.");
       return;
     }
@@ -501,7 +501,7 @@ export default function POS() {
     try {
       const payload = {
         customer_name: customerName,
-        customer_email: customerDetails.email,
+        customer_email: customerDetails.email.trim().toLowerCase() === "default@gmail.com" ? "" : customerDetails.email,
         customer_phone: customerDetails.phone,
         customer_address: customerDetails.address,
         order_type: saleMode,
@@ -537,8 +537,8 @@ export default function POS() {
       showToast("Sale completed successfully!", "success");
       setCart([]);
       setCustomerName("");
-      setCustomerDetails({ email: "", phone: "", address: "" });
-      setPaymentMethod("CARD");
+      setCustomerDetails({ email: "default@gmail.com", phone: "", address: "" });
+      setPaymentMethod("CASH");
       setPaymentMode("FULL");
       setAmountPaidInput("0");
       setPaymentDueDate("");
@@ -856,8 +856,10 @@ export default function POS() {
             onChange={(e) => setPaymentMethod(e.target.value)}
             style={styles.input}
           >
-            <option value="CARD"><T text={"Card"} /></option>
-            <option value="CASH"><T text={"Cash"} /></option>
+            <option value="CASH">{t("Cash")}</option>
+            <option value="BANK">{t("Bank")}</option>
+            <option value="KPAY">{t("KPay")}</option>
+            <option value="AYA_PAY">{t("AYA Pay")}</option>
           </select>
 
           <div style={styles.paymentPanel}>
