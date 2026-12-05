@@ -574,7 +574,7 @@ const styles = {
   sortLabel: { display: "flex", alignItems: "center", gap: "5px", fontSize: "12px", color: "#475569" },
   sortSelect: { padding: "8px", border: "1px solid #cbd5e1", borderRadius: "8px", background: "#fff", fontSize: "12px", color: "#000", maxWidth: "205px" },
   searchWrap: { display: "flex", alignItems: "center", gap: "8px", padding: "0 10px", border: "1px solid #cbd5e1", borderRadius: "8px", background: "#fff", minHeight: "39px" },
-  searchInput: { width: "100%", minWidth: 0, padding: "9px 0", border: "none", background: "transparent", outline: "none", fontSize: "13px" },
+  searchInput: { width: "100%", minWidth: 0, padding: "9px 0", border: "none", background: "transparent", outline: "none", fontSize: "13px" , color: "#000"},
   matchHint: { fontSize: "11px", color: "#64748b" },
   addBtn: {
     display: "flex",
