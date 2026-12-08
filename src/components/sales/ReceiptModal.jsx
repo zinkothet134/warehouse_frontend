@@ -21,7 +21,7 @@ export default function ReceiptModal({ order, onClose }) {
   const { t, language } = useLanguage();
   const mm = language === "my";
   const label = (en, my) => mm ? my : en;
-  const states = { PENDING: "စောင့်ဆိုင်းနေသည်", PROCESSING: "ပုံနှိပ်ရန် ပြင်ဆင်နေသည်", SENT: "စက်သို့ ပို့ပြီး (စာရွက်စစ်ပါ)", FAILED: "မအောင်မြင်ပါ", UNKNOWN: "အခြေအနေ မသေချာပါ" };
+  const states = { PENDING: "စောင့်ဆိုင်းနေသည်", PROCESSING: "ထုတ်ရန် ပြင်ဆင်နေသည်", SENT: "ပရင်တာသို့ ပို့ပြီး (စာရွက်စစ်ပါ)", FAILED: "မအောင်မြင်ပါ", UNKNOWN: "အခြေအနေ မသေချာပါ" };
   const formatMoney = (value) => `${formatAmount(value)} ${mm ? "ကျပ်" : "MMK"}`;
   // Xprinter mini models vary: default to 58 mm, with an 80 mm option.
   const [paperSize, setPaperSize] = useState(() => {
@@ -168,7 +168,7 @@ export default function ReceiptModal({ order, onClose }) {
           </label>
           <button onClick={thermalPrint} disabled={busy || !!job || !is58mm} style={styles.printBtn}>
             <Printer size={16} /> {busy ? label("Sending...", "ပို့နေသည်...") : label("Thermal print", "ဘောင်ချာထုတ်ရန်")}</button>
-          <button onClick={handlePrint} style={styles.printBtn}>{label("Browser print", "ပုံမှန်ပုံနှိပ်ရန်")}</button>
+          <button onClick={handlePrint} style={styles.printBtn}>{label("Browser print", "ပုံမှန်ထုတ်ရန်")}</button>
           {job && <div style={{width: "100%", color: "#334155"}} role="status">
             {label("Print job", "ပုံနှိပ်အမှတ်")} #{job.id}: {mm ? (states[job.state] || job.state) : (job.state === "SENT" ? "Sent to printer (check paper)" : job.state)}
             <button onClick={refreshJob}>{label("Refresh status", "အခြေအနေ ပြန်စစ်ရန်")}</button>
@@ -176,7 +176,7 @@ export default function ReceiptModal({ order, onClose }) {
               if (window.confirm(label("Check the physical receipt first. Start a separate print request?", "ထွက်ပြီးသား ဘောင်ချာကို အရင်စစ်ပါ။ ထပ်မံပုံနှိပ်မည်လား။"))) {
                 requestId.current = null; setJob(null);
               }
-            }}>{label("New print request", "ထပ်မံပုံနှိပ်ရန်")}</button>}
+            }}>{label("New print request", "ထပ်မံထုတ်ရန်")}</button>}
           </div>}
           {printError && <div role="alert" style={{color: "#b91c1c", width: "100%"}}>{printError}</div>}
           {!is58mm && <small>{label("Thermal agent currently supports 58 mm only.", "လက်ရှိတွင် ၅၈ မီလီမီတာ စာရွက်သာ အသုံးပြုနိုင်ပါသည်။")}</small>}
@@ -354,6 +354,7 @@ export default function ReceiptModal({ order, onClose }) {
                     </div>
                   </>
                 )}
+                {Number(order.return_allowance)>0 && [["Return allowance",order.return_allowance],["Refund paid",order.refund_paid],["Adjusted total",order.adjusted_total],["Net received",order.net_paid]].map(([en,value])=><div key={en} style={styles.totalRow}><span>{t(en)}</span><span>{formatMoney(value)}</span></div>)}
                 {order.payment_due_date && (
                   <div style={{ ...styles.totalRow, fontSize: is58mm ? "10px" : "12px" }}>
                     <span><T text={"Payment Due"} /></span>

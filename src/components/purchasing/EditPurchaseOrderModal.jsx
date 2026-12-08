@@ -1,5 +1,7 @@
 import { PT as T } from "./PurchaseTranslate";
 import { usePT } from "./PurchaseTranslate";
+import { useLanguage } from "../../i18n/LanguageContext";
+import { orderLockReason, lockMessage, apiMessage } from "./purchaseOrderActions";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, Pencil, Plus, Save, Trash2, X } from "lucide-react";
 import api from "../../libs/api";
@@ -39,6 +41,10 @@ export default function EditPurchaseOrderModal({
   onSuccess,
 }) {
   const t = usePT();
+  const { language } = useLanguage();
+  const lockReason = orderLockReason(order);
+  const locked = Boolean(lockReason);
+  const unavailable = lockReason === "UNKNOWN_STATUS";
   const [formData, setFormData] = useState({
     supplier: "",
     status: "DRAFT",
@@ -170,6 +176,7 @@ export default function EditPurchaseOrderModal({
   };
 
   const validateForm = () => {
+    if (locked) return "";
     if (!formData.supplier) {
       return "Please select a supplier.";
     }
@@ -200,6 +207,7 @@ export default function EditPurchaseOrderModal({
   };
 
   const handleSave = async () => {
+    if (loading || unavailable) return;
     const validationError = validateForm();
 
     if (validationError) {
@@ -212,17 +220,15 @@ export default function EditPurchaseOrderModal({
       setError("");
 
       const payload = {
-        supplier: Number(formData.supplier),
-        status: formData.status,
         expected_delivery: formData.expected_delivery_date || null,
         payment_due_date: formData.payment_due_date || null,
         notes: formData.notes,
-        items: formData.items.map((item) => ({
+        ...(!locked ? { supplier: Number(formData.supplier), status: formData.status, items: formData.items.map((item) => ({
           ...(item.id ? { id: item.id } : {}),
           product_variant: Number(item.variant),
           quantity: Number(item.quantity),
           unit_cost: Number(item.unit_cost) || 0,
-        })),
+        })) } : {}),
       };
 
       const response = await api.patch(
@@ -234,10 +240,7 @@ export default function EditPurchaseOrderModal({
     } catch (err) {
       console.error("Unable to update purchase order:", err);
 
-      const apiError =
-        err.response?.data?.detail ||
-        err.response?.data?.message ||
-        "Unable to update purchase order. Please try again.";
+      const apiError = apiMessage(err, "Unable to update purchase order. Please try again.");
 
       setError(apiError);
     } finally {
@@ -284,6 +287,10 @@ export default function EditPurchaseOrderModal({
         {error && <div style={styles.errorBox}>{error}</div>}
 
         <div style={styles.content}>
+          {locked && <div role="status" style={{ padding: 12, marginBottom: 16, background: "#fff7ed", color: "#92400e", borderRadius: 8 }}>
+            {lockMessage(lockReason, language)}<br />
+            {language === "my" ? "မှတ်ချက်၊ ပစ္စည်းရောက်မည့်ရက်နှင့် ငွေပေးရန်ရက်သာ ပြင်ဆင်နိုင်ပါသည်။" : "Only notes, expected delivery and payment due date can be changed."}
+          </div>}
           <div style={styles.formGrid}>
             <label style={styles.fieldGroup}>
               <span style={styles.label}><T text={"Supplier"} /></span>
@@ -293,9 +300,10 @@ export default function EditPurchaseOrderModal({
                 onChange={(event) =>
                   updateField("supplier", event.target.value)
                 }
-                disabled={loading}
+                disabled={loading || locked}
                 style={styles.input}
               >
+                {locked && !suppliers.some(x => String(x.id) === String(formData.supplier)) && <option value={formData.supplier}>{order.supplier_name || `Supplier #${formData.supplier}`}</option>}
                 <option value=""><T text={"Select supplier"} /></option>
 
                 {suppliers.map((supplier) => (
@@ -312,12 +320,12 @@ export default function EditPurchaseOrderModal({
               <select
                 value={formData.status}
                 onChange={(event) => updateField("status", event.target.value)}
-                disabled={loading}
+                disabled={loading || locked}
                 style={styles.input}
               >
+                {locked && order.status === "RECEIVED" && <option value="RECEIVED"><T text={"Received"} /></option>}
                 <option value="DRAFT"><T text={"Draft"} /></option>
                 <option value="ORDERED"><T text={"Ordered"} /></option>
-                <option value="RECEIVED"><T text={"Received"} /></option>
                 <option value="CANCELLED"><T text={"Cancelled"} /></option>
               </select>
             </label>
@@ -410,7 +418,7 @@ export default function EditPurchaseOrderModal({
               <button
                 type="button"
                 onClick={addItem}
-                disabled={loading}
+                disabled={loading || locked}
                 style={styles.addItemButton}
               >
                 <Plus size={17} />
@@ -435,9 +443,10 @@ export default function EditPurchaseOrderModal({
                           onChange={(event) =>
                             updateItem(index, "variant", event.target.value)
                           }
-                          disabled={loading}
+                          disabled={loading || locked}
                           style={styles.input}
                         >
+                          {locked && !variants.some(x => String(x.id) === String(item.variant)) && <option value={item.variant}>{order.items?.[index]?.variant_sku || `Variant #${item.variant}`}</option>}
                           <option value=""><T text={"Select product variant"} /></option>
 
                           {variants.map((variant) => (
@@ -466,7 +475,7 @@ export default function EditPurchaseOrderModal({
                           onChange={(event) =>
                             updateItem(index, "quantity", event.target.value)
                           }
-                          disabled={loading}
+                          disabled={loading || locked}
                           style={styles.input}
                         />
                       </label>
@@ -482,7 +491,7 @@ export default function EditPurchaseOrderModal({
                           onChange={(event) =>
                             updateItem(index, "unit_cost", event.target.value)
                           }
-                          disabled={loading}
+                          disabled={loading || locked}
                           style={styles.input}
                         />
                       </label>
@@ -498,7 +507,7 @@ export default function EditPurchaseOrderModal({
                     <button
                       type="button"
                       onClick={() => removeItem(index)}
-                      disabled={loading}
+                      disabled={loading || locked}
                       style={styles.removeButton}
                       title={t("Remove item")}
                     >
@@ -528,7 +537,7 @@ export default function EditPurchaseOrderModal({
           <button
             type="button"
             onClick={handleSave}
-            disabled={loading}
+            disabled={loading || unavailable}
             style={styles.saveButton}
           >
             {loading ? (

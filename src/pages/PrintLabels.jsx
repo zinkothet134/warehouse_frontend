@@ -379,13 +379,13 @@ export default function PrintLabels() {
       <div className="ql-app">
         <section className="ql-left">
           <div className="ql-header">
-            <h1>{label("Print QR Labels", "QR အညွှန်းများ ပုံနှိပ်ရန်")}</h1>
-            <p className="ql-subtitle">{label("Search products, add label copies, and print A4 sticker sheets.", "ကုန်ပစ္စည်းများ ရှာပြီး အညွှန်းအရေအတွက် သတ်မှတ်ကာ A4 ပေါ်တွင် ပုံနှိပ်ရန်။")}</p>
+            <h1>{label("Print QR Labels", "QR စတစ်ကာထုတ်ရန်")}</h1>
+            <p className="ql-subtitle">{label("Search products, add label copies, and print A4 sticker sheets.", "ကုန်ပစ္စည်းများ ရှာပြီး အညွှန်းအရေအတွက် သတ်မှတ်ကာ A4 ပေါ်တွင် ထုတ်ရန်။")}</p>
           </div>
           <div className="ql-toolbar">
             <form className="ql-search" onSubmit={(event) => { event.preventDefault(); setActiveSearch(search.trim()); }}>
               <Search size={18} color="#64748b" />
-              <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={label("Search product name, SKU, color, size...", "အမည်၊ SKU၊ အရောင်၊ ဆိုဒ်ဖြင့် ရှာရန်...")} aria-label="Search products" />
+              <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={label("Search product name, SKU, color, size...", "အမည်၊ SKU၊ အရောင်၊ ဆိုက်ဖြင့် ရှာရန်...")} aria-label="Search products" />
               <button type="submit" className="ql-button ql-button--soft">{label("Search", "ရှာရန်")}</button>
             </form>
             <select className="ql-select" value={sort} onChange={(event) => setSort(event.target.value)} aria-label="Sort products">
@@ -421,7 +421,7 @@ export default function PrintLabels() {
             {printQueue.length > 0 && <button className="ql-button ql-button--danger" type="button" onClick={requestClearQueue}><Trash2 size={14}/>{label("Clear", "ရှင်းရန်")}</button>}
           </div>
           <div className="ql-queue-list">
-            {printQueue.length === 0 ? <div className="ql-empty"><Package size={28} style={{marginBottom:12}}/><div>{label("Choose products on the left to build your label sheet.", "အညွှန်းပုံနှိပ်ရန် ဘယ်ဘက်မှ ကုန်ပစ္စည်းရွေးပါ။")}</div></div> : printQueue.map(({variant,quantity}) => <div className="ql-queue-row" key={variant.id}>
+            {printQueue.length === 0 ? <div className="ql-empty"><Package size={28} style={{marginBottom:12}}/><div>{label("Choose products on the left to build your label sheet.", "အညွှန်းထုတ်ရန် ဘယ်ဘက်မှ ကုန်ပစ္စည်းရွေးပါ။")}</div></div> : printQueue.map(({variant,quantity}) => <div className="ql-queue-row" key={variant.id}>
               <div className="ql-queue-title">{variantName(variant)}<div className="ql-muted" style={{marginTop:5}}>{variant.sku}</div></div>
               <QuantityControl quantity={quantity} name={variantName(variant)} onChange={(next) => updateQuantity(variant.id, next)}/>
 
@@ -446,7 +446,7 @@ export default function PrintLabels() {
             <div style={{fontSize:13,fontWeight:700,color:"#334155"}}>{totalLabels} {label("labels", "အညွှန်း")} · {pages.length} {label("A4 pages", "A4 စာမျက်နှာ")}</div>
             <div className="ql-actions">
               <button className="ql-button ql-button--outline" disabled={!totalLabels} onClick={() => {setPreviewPage(0);setPreviewOpen(true);}}><Eye size={17}/>{label("Preview", "အစမ်းကြည့်ရန်")}</button>
-              <button className="ql-button" disabled={!totalLabels || !printNode} onClick={handlePrint}><Printer size={17}/>{label("Print Labels", "အညွှန်းပုံနှိပ်ရန်")}</button>
+              <button className="ql-button" disabled={!totalLabels || !printNode} onClick={handlePrint}><Printer size={17}/>{label("Print Labels", "အညွှန်းထုတ်ရန်")}</button>
             </div>
             <p className="ql-hint">{label("Printer: A4 portrait, 100% scale, headers/footers off. Match the paper size in the printer driver. For pre-cut label sheets, verify actual label dimensions first.", "A4 Portrait၊ Scale 100%၊ Headers/Footers ပိတ်ထားပါ။ ကြိုတင်ဖြတ်ထားသော Sticker စာရွက်အတွက် အရွယ်အစားကို အရင်တိုင်းစစ်ပါ။")}</p>
           </div>
@@ -513,7 +513,7 @@ export default function PrintLabels() {
             </div>
             <div style={{display:"flex",justifyContent:"flex-end",gap:10}}>
               <button className="ql-button ql-button--outline" onClick={() => setPreviewOpen(false)}>{label("Close", "ပိတ်ရန်")}</button>
-              <button className="ql-button" onClick={handlePrint}><Printer size={17}/>{label("Print", "ပုံနှိပ်ရန်")}</button>
+              <button className="ql-button" onClick={handlePrint}><Printer size={17}/>{label("Print", "ထုတ်ရန်")}</button>
             </div>
           </div>
         </div>

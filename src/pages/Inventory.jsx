@@ -110,7 +110,7 @@ export default function Inventory() {
 
       {/* STATS */}
       <div style={styles.statsGrid}>
-        <StatCard title={label("Matching stock records", "ကိုက်ညီသော စတော့စာရင်းများ")} value={totalDatabaseSKUs} />
+        <StatCard title={label("Matching stock records", "ကိုက်ညီသော လက်ကျန်စာရင်း")} value={totalDatabaseSKUs} />
         <StatCard
           title={t("Total Quantity (This Page)")}
           value={totalQuantityOnPage}
@@ -125,7 +125,7 @@ export default function Inventory() {
       {/* LIVE SEARCH AND SORT */}
       <div style={styles.searchWrapper}>
         <div style={styles.searchGroup}>
-          <input type="search" aria-label={label("Search stock", "စတော့ရှာရန်")}
+          <input type="search" aria-label={label("Search stock", "လက်ကျန်ရှာရန်")}
             placeholder={label("Search product, SKU, barcode, location...", "ပစ္စည်း၊ SKU၊ ဘားကုဒ်၊ နေရာ ရှာရန်...")}
             value={search} onChange={(e) => setSearch(e.target.value)}
             onKeyDown={handleKeyDown} style={styles.searchInput} />
@@ -139,12 +139,12 @@ export default function Inventory() {
             setOrdering(e.target.value); setCurrentPage(1);
           }}>
             {[
-              ["variant__product__name", "Product A–Z", "ပစ္စည်းအမည် (အတက်)"],
-              ["-variant__product__name", "Product Z–A", "ပစ္စည်းအမည် (အဆင်း)"],
-              ["variant__sku", "SKU A–Z", "SKU (အတက်)"],
-              ["-variant__sku", "SKU Z–A", "SKU (အဆင်း)"],
-              ["location__name", "Location A–Z", "နေရာ (အတက်)"],
-              ["-location__name", "Location Z–A", "နေရာ (အဆင်း)"],
+              ["variant__product__name", "Product A–Z", "ပစ္စည်းအမည် A–Z"],
+              ["-variant__product__name", "Product Z–A", "ပစ္စည်းအမည် Z–A"],
+              ["variant__sku", "SKU A–Z", "SKU A–Z"],
+              ["-variant__sku", "SKU Z–A", "SKU Z–A"],
+              ["location__name", "Location A–Z", "နေရာ A–Z"],
+              ["-location__name", "Location Z–A", "နေရာ Z–A"],
               ["quantity_on_hand", "Quantity: low to high", "လက်ကျန် အနည်းမှအများ"],
               ["-quantity_on_hand", "Quantity: high to low", "လက်ကျန် အများမှအနည်း"],
               ["stock_status", "Low stock first", "လက်ကျန်နည်းသည်များ အရင်"],
@@ -156,11 +156,11 @@ export default function Inventory() {
         </label>
       </div>
       <div role="status" style={{ color: "#475569", fontSize: 14, marginBottom: 12 }}>
-        {loading || pendingSearch ? label("Searching…", "ရှာဖွေနေသည်…") : error ? label("Results unavailable", "ရလဒ်မရရှိပါ") : `${totalDatabaseSKUs} ${label("stock records found", "စတော့စာရင်း တွေ့ရှိသည်")}`}
+        {loading || pendingSearch ? label("Searching…", "ရှာဖွေနေသည်…") : error ? label("Results unavailable", "မတွေ့ပါ။") : `${totalDatabaseSKUs} ${label("stock records found", "လက်ကျန်မှတ်တမ်း တွေ့သည်")}`}
       </div>
       {error && <div style={styles.error}>
-        {label("Failed to load inventory data.", "စတော့စာရင်း ရယူ၍မရပါ။")}{" "}
-        <button type="button" style={styles.pageBtn} onClick={() => setRetry(n => n + 1)}>{label("Retry", "ထပ်မံကြိုးစားရန်")}</button>
+        {label("Failed to load inventory data.", "လက်ကျန်စာရင်း မရနိုင်ပါ။")}{" "}
+        <button type="button" style={styles.pageBtn} onClick={() => setRetry(n => n + 1)}>{label("Retry", "ပြန်ကြိုးစားရန်")}</button>
       </div>}
 
       {/* INVENTORY TABLE */}

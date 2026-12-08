@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { jwtDecode } from "jwt-decode";
 import { PT as T, usePT } from "./PurchaseTranslate";
 import api from "../../libs/api";
+import { useLanguage } from "../../i18n/LanguageContext";
+import SupplierReplacementPanel from "./SupplierReplacementPanel";
 
 const list = (payload) => Array.isArray(payload?.results) ? payload.results : Array.isArray(payload) ? payload : [];
 const fmt = (value) => value === null || value === undefined ? "—" : `${Number(value).toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2})} MMK`;
@@ -32,12 +34,13 @@ const extractError = (err) => {
   return err.message || "Request failed. Recheck the order before retrying.";
 };
 
-export default function PurchaseOrderFinanceModal({ orderId, onClose, onUpdated }) {
+export default function PurchaseOrderFinanceModal({ orderId, onClose, onUpdated, initialTab = "payments" }) {
   const t = usePT();
+  const { language } = useLanguage();
   const isAdmin = isAdminAccount(); // The backend also checks the authenticated role.
   const [order, setOrder] = useState(null);
   const [locations, setLocations] = useState([]);
-  const [activeTab, setActiveTab] = useState("payments");
+  const [activeTab, setActiveTab] = useState(initialTab);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -179,6 +182,7 @@ export default function PurchaseOrderFinanceModal({ orderId, onClose, onUpdated 
             <div style={s.summary}>
               <div><small><T text="Total Purchase Amount" /></small><strong>{fmt(order.total_amount)}</strong></div>
               <div><small><T text="Amount Paid" /></small><strong>{order.payment_tracking_verified ? fmt(order.amount_paid) : "—"}</strong></div>
+              {Number(order.return_allowance)>0&&<><div><small>{language === "my" ? "ပြန်အပ်ပစ္စည်းတန်ဖိုး (ကျပ်)" : "Return allowance (MMK)"}</small><strong>{fmt(order.return_allowance)}</strong></div><div><small>{language === "my" ? "ပြင်ဆင်ပြီး စုစုပေါင်းငွေ" : "Adjusted total"}</small><strong>{fmt(order.adjusted_total)}</strong></div><div><small>{language === "my" ? "ပြန်ရငွေ" : "Refund received"}</small><strong>{fmt(order.refund_received)}</strong></div><div><small>{language === "my" ? "အသားတင် ပေးချေငွေ" : "Net paid"}</small><strong>{fmt(order.net_paid)}</strong></div></>}
               <div><small><T text="Outstanding Balance" /></small><strong style={{color: "#b91c1c"}}>{fmt(order.balance_due)}</strong></div>
               <div><small><T text="Payment Status" /></small><strong><T text={order.payment_status || "UNVERIFIED"} /></strong></div>
             </div>
@@ -187,9 +191,11 @@ export default function PurchaseOrderFinanceModal({ orderId, onClose, onUpdated 
             {error && <div style={s.error} role="alert">{error}</div>}
             {!isAdmin && <p style={s.hint}><T text="Only Admin users can record payments and returns." /></p>}
             <nav style={s.tabs}>
-              <button type="button" style={activeTab === "payments" ? s.activeTab : s.tab} onClick={() => setActiveTab("payments")}><T text="Supplier Payments" /></button>
-              <button type="button" style={activeTab === "returns" ? s.activeTab : s.tab} onClick={() => setActiveTab("returns")}><T text="Supplier Returns" /></button>
+              <button type="button" style={activeTab === "payments" ? s.activeTab : s.tab} disabled={saving} onClick={() => setActiveTab("payments")}><T text="Supplier Payments" /></button>
+              <button type="button" style={activeTab === "returns" ? s.activeTab : s.tab} disabled={saving} onClick={() => setActiveTab("returns")}><T text="Supplier Returns" /></button>
+              {isAdmin && <button type="button" disabled={saving} style={activeTab === "replacements" ? s.activeTab : s.tab} onClick={() => setActiveTab("replacements")}>{language === "my" ? "လဲပေးပစ္စည်း လက်ခံရန်" : "Supplier Replacements"}</button>}
             </nav>
+            {activeTab === "replacements" && isAdmin && <SupplierReplacementPanel key={orderId} orderId={orderId} saving={saving} setSaving={setSaving} onUpdated={refresh} />}
             {activeTab === "payments" && (
               <div style={s.section}>
                 {!order.payment_tracking_verified ? (
@@ -258,7 +264,7 @@ export default function PurchaseOrderFinanceModal({ orderId, onClose, onUpdated 
                       <label><T text="Footwear Item" />
                         <select style={s.input} required disabled={saving} value={returnForm.purchase_order_item} onChange={e => setReturnForm(prev => ({ ...prev, purchase_order_item: e.target.value }))}>
                           <option value=""><T text="Select footwear item" /></option>
-                          {(order.items || []).map(item => <option key={item.id} value={item.id}>{item.variant_sku || `Item #${item.id}`} · {item.quantity} pcs</option>)}
+                          {(order.items || []).map(item => <option key={item.id} value={item.id}>{item.variant_sku || `Item #${item.id}`} · ID {item.id} · {item.quantity} pcs</option>)}
                         </select>
                       </label>
                       <label><T text="Return Quantity" />
@@ -321,7 +327,7 @@ const s = {
   close: { background: "transparent", border: "none", color: "#64748b", fontSize: 28, cursor: "pointer" },
   body: { padding: "18px 24px" }, section: { display: "grid", gap: 14, padding: "16px 0" },
   summary: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(155px, 1fr))", gap: 8 },
-  tabs: { display: "flex", gap: 8, borderBottom: "1px solid #cbd5e1", marginTop: 12 },
+  tabs: { display: "flex", flexWrap: "wrap", gap: 8, borderBottom: "1px solid #cbd5e1", marginTop: 12 },
   tab: { padding: "12px", border: "none", background: "none", cursor: "pointer", fontWeight: 600, color: "#64748b" },
   activeTab: { padding: "12px", border: "none", borderBottom: "3px solid #2563eb", background: "none", cursor: "pointer", fontWeight: 700, color: "#2563eb" },
   form: { background: "#f8fafc", borderRadius: 12, border: "1px solid #e2e8f0", padding: 16, display: "grid", gap: 12 },

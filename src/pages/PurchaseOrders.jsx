@@ -1,4 +1,4 @@
-import { T, useT } from "../i18n/LanguageContext";
+import { T, useT, useLanguage } from "../i18n/LanguageContext";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -13,10 +13,17 @@ import api from "../libs/api";
 import DeletePurchaseOrderModal from "../components/purchasing/DeletePurchaseOrderModal";
 import EditPurchaseOrderModal from "../components/purchasing/EditPurchaseOrderModal";
 import PurchaseOrderFinanceModal from "../components/purchasing/PurchaseOrderFinanceModal";
+import { jwtDecode } from "jwt-decode";
+import ReceivePurchaseOrderModal from "../components/purchasing/ReceivePurchaseOrderModal";
 import { PT } from "../components/purchasing/PurchaseTranslate";
+import { orderLockReason, apiMessage } from "../components/purchasing/purchaseOrderActions";
 
 export default function PurchaseOrders() {
   const t = useT();
+  const { language } = useLanguage();
+  const [receiveOrderId, setReceiveOrderId] = useState(null);
+  let isAdmin = false;
+  try { isAdmin = jwtDecode(localStorage.getItem("access") || "").role === "ADMIN"; } catch {}
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -26,6 +33,7 @@ export default function PurchaseOrders() {
   const [editOrder, setEditOrder] = useState(null);
   const [financeOrderId, setFinanceOrderId] = useState(null);
   const [editingLoading, setEditingLoading] = useState(false);
+  const [actionError, setActionError] = useState("");
 
   const [suppliers, setSuppliers] = useState([]);
   const [variants, setVariants] = useState([]);
@@ -151,17 +159,14 @@ export default function PurchaseOrders() {
     try {
       setEditingLoading(true);
       setOpenMenu(null);
-      setError(null);
+      setActionError("");
 
       const response = await api.get(`purchasing/purchase-orders/${order.id}/`);
       setEditOrder(response.data);
     } catch (err) {
       console.error("Unable to load purchase order details:", err);
 
-      setError(
-        err.response?.data?.detail ||
-          "Unable to load purchase order details for editing.",
-      );
+      setActionError(apiMessage(err, language === "my" ? "အော်ဒါအချက်အလက် မရနိုင်ပါ။" : "Unable to load purchase order details for editing."));
     } finally {
       setEditingLoading(false);
     }
@@ -261,6 +266,7 @@ export default function PurchaseOrders() {
         <T text={"Showing"} />{Array.isArray(orders) ? orders.length : 0} <T text={" of "} />{totalCount}{" "}
         <T text={"total orders"} /></div>
 
+      {actionError && <div role="alert" style={styles.errorCard}>{actionError} <button type="button" onClick={() => setActionError("")}>×</button></div>}
       {loading ? (
         <div style={styles.emptyCard}><T text={"Loading orders..."} /></div>
       ) : error ? (
@@ -279,6 +285,7 @@ export default function PurchaseOrders() {
             <thead>
               <tr>
                 <th style={styles.th}><T text={"Order ID"} /></th>
+                <th style={{ ...styles.th, textAlign: "right" }}><T text={"Actions"} /></th>
                 <th style={styles.th}><T text={"Supplier"} /></th>
                 <th style={styles.th}><T text={"Date"} /></th>
                 <th style={styles.th}><T text={"Expected"} /></th>
@@ -288,7 +295,6 @@ export default function PurchaseOrders() {
                 <th style={styles.th}><PT text={"Amount Paid"} /></th>
                 <th style={styles.th}><PT text={"Outstanding Balance"} /></th>
                 <th style={styles.th}><PT text={"Payment Status"} /></th>
-                <th style={{ ...styles.th, textAlign: "right" }}><T text={"Actions"} /></th>
               </tr>
             </thead>
 
@@ -312,51 +318,17 @@ export default function PurchaseOrders() {
                         <T text={"PO #"} />{order.id}
                       </div>
                     </td>
-
-                    <td style={styles.td}>
-                      <strong style={{ color: "#0f172a" }}>
-                        {order.supplier_name ||
-                          order.supplier?.name ||
-                          `Supplier #${order.supplier}`}
-                      </strong>
-                    </td>
-
-                    <td style={styles.td}>{formatDate(order.order_date)}</td>
-
-                    <td style={styles.td}>{formatDate(expectedDate)}</td>
-
-                    <td style={styles.td}>
-                      <span style={styles.itemPill}>
-                        {order.item_count || order.items?.length || 0}
-                      </span>
-                    </td>
-
-                    <td style={styles.td}>
-                      <span
-                        style={{
-                          ...styles.statusBadge,
-                          backgroundColor: statusStyle.bg,
-                          color: statusStyle.text,
-                          border: `1px solid ${statusStyle.border}`,
-                        }}
-                      >
-                        {order.status}
-                      </span>
-                    </td>
-
-                    <td style={styles.td}>{Number(order.total_amount ?? 0).toLocaleString("en-US", {minimumFractionDigits: 2})}</td>
-                    <td style={styles.td}>{order.payment_tracking_verified ? Number(order.amount_paid ?? 0).toLocaleString("en-US", {minimumFractionDigits: 2}) : "—"}</td>
-                    <td style={{ ...styles.td, fontWeight: 700, color: "#b91c1c" }}>
-                      {order.balance_due === null || order.balance_due === undefined ? "—" : Number(order.balance_due).toLocaleString("en-US", {minimumFractionDigits: 2})}
-                    </td>
-                    <td style={styles.td}><PT text={order.payment_status || "UNVERIFIED"} /></td>
-
                     <td style={{ ...styles.td, textAlign: "right" }}>
+                      {isAdmin && ["DRAFT", "ORDERED", "RECEIVED"].includes(order.status) && (
+                        <button type="button" style={{ ...styles.financeButton, marginBottom: 6, display: "block", background: "#e0f2fe", color: "#075985" }} onClick={() => { setOpenMenu(null); setReceiveOrderId(order.id); }}>
+                          {order.status === "RECEIVED" ? (language === "my" ? "လက်ခံမှတ်တမ်း" : "Receipt history") : (language === "my" ? "ပစ္စည်းလက်ခံရန်" : "Receive order")}
+                        </button>
+                      )}
                       <button type="button" style={styles.financeButton}
                         onClick={() => { setOpenMenu(null); setFinanceOrderId(order.id); }}>
                         <PT text={"Payments & Returns"} />
                       </button>{" "}
-                      <div
+                      {isAdmin && <div
                         style={{
                           position: "relative",
                           display: "inline-block",
@@ -391,33 +363,70 @@ export default function PurchaseOrders() {
                             >
                               <button
                                 type="button"
-                                disabled={order.status === "RECEIVED" || (order.payments || []).length > 0 || (order.return_requests || []).length > 0}
-                                title="Cannot modify items after receipt, payment or return records."
                                 style={styles.dropdownItem}
                                 onClick={() => handleOpenEdit(order)}
                               >
-                                <T text={"✏️ Edit Order"} /></button>
+                                {orderLockReason(order) ? (language === "my" ? "✏️ အသေးစိတ်ပြင်ရန်" : "✏️ Edit details") : <T text={"✏️ Edit Order"} />}</button>
 
                               <div style={styles.dropdownDivider} />
 
                               <button
                                 type="button"
-                                disabled={order.status === "RECEIVED" || (order.payments || []).length > 0 || (order.return_requests || []).length > 0}
                                 style={{
                                   ...styles.dropdownItem,
-                                  color: "#dc2626",
+                                  color: orderLockReason(order) ? "#64748b" : "#dc2626",
                                 }}
                                 onClick={() => {
                                   setDeleteOrder(order);
                                   setOpenMenu(null);
                                 }}
                               >
-                                <T text={"🗑 Delete Order"} /></button>
+                                {orderLockReason(order) ? (language === "my" ? "🔒 ဖျက်မရသည့်အကြောင်း" : "🔒 Why deletion is blocked") : <T text={"🗑 Delete Order"} />}</button>
                             </div>
                           </>
                         )}
-                      </div>
+                      </div>}
                     </td>
+
+                    <td style={styles.td}>
+                      <strong style={{ color: "#0f172a" }}>
+                        {order.supplier_name ||
+                          order.supplier?.name ||
+                          `Supplier #${order.supplier}`}
+                      </strong>
+                    </td>
+
+                    <td style={styles.td}>{formatDate(order.order_date)}</td>
+
+                    <td style={styles.td}>{formatDate(expectedDate)}</td>
+
+                    <td style={styles.td}>
+                      <span style={styles.itemPill}>
+                        {order.item_count || order.items?.length || 0}
+                      </span>
+                    </td>
+
+                    <td style={styles.td}>
+                      <span
+                        style={{
+                          ...styles.statusBadge,
+                          backgroundColor: statusStyle.bg,
+                          color: statusStyle.text,
+                          border: `1px solid ${statusStyle.border}`,
+                        }}
+                      >
+                        <T text={order.status === "DRAFT" ? "Draft" : order.status === "ORDERED" ? "Ordered" : order.status === "RECEIVED" ? "Received" : "Cancelled"} />
+                      </span>
+                    </td>
+
+                    <td style={styles.td}>{Number(order.total_amount ?? 0).toLocaleString("en-US", {minimumFractionDigits: 2})}</td>
+                    <td style={styles.td}>{order.payment_tracking_verified ? Number(order.amount_paid ?? 0).toLocaleString("en-US", {minimumFractionDigits: 2}) : "—"}</td>
+                    <td style={{ ...styles.td, fontWeight: 700, color: "#b91c1c" }}>
+                      {order.balance_due === null || order.balance_due === undefined ? "—" : Number(order.balance_due).toLocaleString("en-US", {minimumFractionDigits: 2})}
+                    </td>
+                    <td style={styles.td}><PT text={order.payment_status || "UNVERIFIED"} /></td>
+
+
                   </tr>
                 );
               })}
@@ -457,6 +466,7 @@ export default function PurchaseOrders() {
           <T text={"Next →"} /></button>
       </div>
 
+      {receiveOrderId !== null && <ReceivePurchaseOrderModal key={receiveOrderId} orderId={receiveOrderId} onClose={() => { setReceiveOrderId(null); fetchOrders(); }} onUpdated={fetchOrders} />}
       <PurchaseOrderFinanceModal
         orderId={financeOrderId}
         onClose={() => { setFinanceOrderId(null); fetchOrders(); }}
@@ -466,6 +476,7 @@ export default function PurchaseOrders() {
       />
 
       <DeletePurchaseOrderModal
+        key={deleteOrder?.id ?? "closed"}
         order={deleteOrder}
         onClose={() => setDeleteOrder(null)}
         onSuccess={handleDeleteSuccess}
@@ -552,6 +563,8 @@ const styles = {
   },
 
   searchButton: {
+    whiteSpace: "nowrap",
+    flexShrink: 0,
     background: "#f1f5f9",
     border: "none",
     padding: "7px 12px",
@@ -683,7 +696,7 @@ const styles = {
   dropdown: {
     position: "absolute",
     right: 0,
-    width: "180px",
+    width: "240px",
     background: "#fff",
     border: "1px solid #e2e8f0",
     borderRadius: "10px",

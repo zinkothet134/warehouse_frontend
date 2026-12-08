@@ -230,12 +230,12 @@ export default function Products() {
             {[
               ["-id", "Newest first", "အသစ်မှ အဟောင်းသို့"],
               ["id", "Oldest first", "အဟောင်းမှ အသစ်သို့"],
-              ["name", "Name A–Z", "အမည် (အတက်)"],
-              ["-name", "Name Z–A", "အမည် (အဆင်း)"],
-              ["brand__name", "Brand A–Z", "အမှတ်တံဆိပ် (အတက်)"],
-              ["-brand__name", "Brand Z–A", "အမှတ်တံဆိပ် (အဆင်း)"],
-              ["category__name", "Category A–Z", "အမျိုးအစား (အတက်)"],
-              ["-category__name", "Category Z–A", "အမျိုးအစား (အဆင်း)"],
+              ["name", "Name A–Z", "အမည် A–Z"],
+              ["-name", "Name Z–A", "အမည် Z–A"],
+              ["brand__name", "Brand A–Z", "အမှတ်တံဆိပ် A–Z"],
+              ["-brand__name", "Brand Z–A", "အမှတ်တံဆိပ် Z–A"],
+              ["category__name", "Category A–Z", "အမျိုးအစား A–Z"],
+              ["-category__name", "Category Z–A", "အမျိုးအစား Z–A"],
             ].map(([value, en, mm]) => <option key={value} value={value}>{label(en, mm)}</option>)}
           </select>
         </div>
@@ -248,7 +248,7 @@ export default function Products() {
       {loading && products.length === 0 ? (
         <div style={styles.emptyCard}><T text={"Loading catalog..."} /></div>
       ) : error ? (
-        <div style={styles.errorCard}>{label(error, "ပစ္စည်းစာရင်း ရယူ၍ မရပါ။")} <button style={styles.pageBtn} onClick={fetchCatalog}>{label("Retry", "ထပ်စမ်းရန်")}</button></div>
+        <div style={styles.errorCard}>{label(error, "ပစ္စည်းစာရင်း မရနိုင်ပါ။")} <button style={styles.pageBtn} onClick={fetchCatalog}>{label("Retry", "ပြန်ကြိုးစားရန်")}</button></div>
       ) : products.length === 0 ? (
         <div style={styles.emptyCard}>
           <Package size={48} color="#cbd5e1" style={{ marginBottom: "16px" }} />

@@ -49,6 +49,7 @@ const navConfig = [
     title: "Administration",
     roles: ["ADMIN"],
     items: [
+      { name: "Returns & Exchanges", path: "/returns", icon: "🔄" },
       { name: "Staff Management", path: "/staff", icon: "🛡️" },
       { name: "Settings", path: "/settings", icon: "⚙️" },
     ],

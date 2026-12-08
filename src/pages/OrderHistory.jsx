@@ -5,7 +5,9 @@ import api from "../libs/api";
 import {
   Search, Filter, Receipt, Eye, Inbox, Wallet, X, RefreshCw,
 } from "lucide-react";
+import CustomerReturnsModal from "../components/sales/CustomerReturnsModal";
 import ReceiptModal from "../components/sales/ReceiptModal";
+import OrderActionsModal from "../components/sales/OrderActionsModal";
 
 // Keep consistent with the existing POS/Receipt screens.
 // Set this to "MMK " when you switch all screens to Myanmar kyat.
@@ -76,6 +78,8 @@ export default function OrderHistory() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [selectedOrder, setSelectedOrder] = useState(null);
+  const [orderAction,setOrderAction]=useState(null);
+  const [returnOrder, setReturnOrder] = useState(null);
   const [paymentOrder, setPaymentOrder] = useState(null);
   const [paymentLoading, setPaymentLoading] = useState(false);
   const [paymentError, setPaymentError] = useState("");
@@ -304,14 +308,14 @@ export default function OrderHistory() {
                   <td style={styles.td}>
                     <strong style={{ color: "#0f172a" }}>{order.customer_name || "Walk-in Customer"}</strong>
                   </td>
-                  <td style={styles.td}>{order.order_type || "RETAIL"}</td>
+                  <td style={styles.td}>{t(order.order_type || "RETAIL")}</td>
                   <td style={styles.td}>{order.payment_method ? t(({CASH:"Cash", CARD:"Card", BANK:"Bank", KPAY:"KPay", AYA_PAY:"AYA Pay", TRANSFER:"Bank / Mobile Transfer", BANK_TRANSFER:"Bank / Mobile Transfer"}[order.payment_method] || order.payment_method)) : "—"}</td>
-                  <td style={styles.td}><strong>{money(order.total_amount)}</strong></td>
+                  <td style={styles.td}><strong>{money(order.total_amount)}</strong>{Number(order.return_allowance)>0&&<div style={{fontSize:12}}>{t("Adjusted total")}: {money(order.adjusted_total)}</div>}</td>
                   <td style={styles.td}>{order.payment_status === "UNVERIFIED" ? "—" : money(order.amount_paid)}</td>
                   <td style={{ ...styles.td, color: Number(order.balance_due) > 0 ? "#b91c1c" : "#475569", fontWeight: 700 }}>
                     {money(order.balance_due)}
                   </td>
-                  <td style={styles.td}><PaymentBadge status={order.payment_status} /></td>
+                  <td style={styles.td}>{order.status === "VOID" ? <span style={{color:"#64748b"}}>{t("Voided — original payment retained")}</span> : <PaymentBadge status={order.payment_status} />}</td>
                   <td style={styles.td}>
                     <span style={{ ...styles.badge,
                       background: getStatusColor(order.status).bg,
@@ -324,10 +328,14 @@ export default function OrderHistory() {
                   <td style={styles.td}>{order.payment_due_date || "—"}</td>
                   <td style={{ ...styles.td, textAlign: "right" }}>
                     <div style={paymentStyles.actionGroup}>
-                      <button type="button" style={styles.actionBtn} onClick={() => setSelectedOrder(order)}>
+                      <button type="button" disabled={order.status!=="COMPLETED"} style={styles.actionBtn} onClick={() => setSelectedOrder(order)}>
                         <Eye size={16} /> <T text={"Receipt"} /></button>
                       <button type="button" style={styles.actionBtn} onClick={() => openPaymentDetails(order)} disabled={paymentLoading}>
                         <Wallet size={16} /> <T text={"Payments"} /></button>
+                      {canShowCollectionForm() && order.status === "COMPLETED" && <button type="button" style={styles.actionBtn} onClick={()=>setReturnOrder(order)}><T text="Customer returns" /></button>}
+                      {mayCollect && order.status === "COMPLETED" && <button type="button" style={styles.actionBtn} onClick={()=>setOrderAction({order,mode:"edit"})}>{t("Edit details")}</button>}
+                      {mayCollect && order.status === "COMPLETED" && <button type="button" style={{...styles.actionBtn,color:"#b91c1c"}} onClick={()=>setOrderAction({order,mode:"void"})}>{t("Void / Delete")}</button>}
+                      {mayCollect && order.status === "VOID" && <button type="button" style={styles.actionBtn} onClick={()=>setOrderAction({order,mode:"audit"})}>{t("Audit history")}</button>}
                     </div>
                   </td>
                 </tr>
@@ -347,6 +355,8 @@ export default function OrderHistory() {
           <T text={"Next →"} /></button>
       </div>
 
+      {orderAction && <OrderActionsModal order={orderAction.order} mode={orderAction.mode} onClose={()=>setOrderAction(null)} onSaved={()=>{setOrderAction(null);fetchOrders();}}/>}
+      {returnOrder && <CustomerReturnsModal order={returnOrder} onClose={()=>setReturnOrder(null)} />}
       <ReceiptModal order={selectedOrder} onClose={() => setSelectedOrder(null)} />
 
       {paymentOrder && (
@@ -370,6 +380,7 @@ export default function OrderHistory() {
                 <strong style={{ color: Number(paymentOrder.balance_due) > 0 ? "#b91c1c" : "#0f172a" }}>{money(paymentOrder.balance_due)}</strong>
               </div>
             </div>
+            {Number(paymentOrder.return_allowance)>0&&<div style={paymentStyles.summaryGrid}>{[["Return allowance",paymentOrder.return_allowance],["Refund paid",paymentOrder.refund_paid],["Net received",paymentOrder.net_paid]].map(([label,value])=><div key={label}><span>{t(label)}</span><strong>{money(value)}</strong></div>)}</div>}
             <div style={paymentStyles.summaryMeta}>
               <PaymentBadge status={paymentOrder.payment_status} />
               {paymentOrder.payment_due_date && <span><T text={"Due: "} />{paymentOrder.payment_due_date}</span>}

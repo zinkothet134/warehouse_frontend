@@ -1,5 +1,5 @@
 import { T, useT } from "../i18n/LanguageContext";
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import api from "../libs/api";
 import { jwtDecode } from "jwt-decode";
 import { Search, Package, AlertCircle, Printer, X } from "lucide-react";
@@ -8,6 +8,7 @@ import CutomerInfoModal from "../components/sales/CustomerInfoModal";
 import Toast from "../components/common/Toast";
 import SkuScannerModal from "../components/sales/SkuScannerModal";
 import ReceiptModal from "../components/sales/ReceiptModal";
+import CartDraftsModal from "../components/sales/CartDraftsModal";
 
 // Preserve the currency displayed by the existing POS. Update centrally if needed.
 const CURRENCY_SYMBOL = "$";
@@ -62,6 +63,14 @@ export default function POS() {
   const resultsBusy = loading || searchPending || resultKey !== requestKey;
 
   const [cart, setCart] = useState([]);
+  const [draft, setDraft] = useState(null);
+  const [draftsOpen, setDraftsOpen] = useState(false);
+  const [draftBusy, setDraftBusy] = useState(false);
+  const [draftError, setDraftError] = useState("");
+  const [uncertainDraft, setUncertainDraft] = useState(false);
+  const [draftSavePending, setDraftSavePending] = useState(false);
+  const operationGate = useRef(false);
+  const pendingDraftId = useRef(null);
   const [customerName, setCustomerName] = useState("");
   const [customerDetails, setCustomerDetails] = useState({
     email: "default@gmail.com",
@@ -462,8 +471,44 @@ export default function POS() {
     }
   };
 
+  const clearCart = () => {
+    setCart([]); setCustomerName(""); setCustomerDetails({ email: "default@gmail.com", phone: "", address: "" });
+    setPaymentMethod("CASH"); setPaymentMode("FULL"); setAmountPaidInput("0"); setPaymentDueDate(""); setPaymentNotes("");
+    setDraft(null); pendingDraftId.current = null; setUncertainDraft(false); setDraftSavePending(false); setDraftError(""); setCheckoutError(null);
+  };
+  const resumeDraft = (d) => {
+    if (operationGate.current || uncertainDraft || draftSavePending) return;
+    if (cart.length && !window.confirm(t("Replace the current cart? Unsaved changes will be lost."))) return;
+    const x = d.snapshot;
+    setCart(x.items.map(i => ({...i, retail_price:Number(i.retail_price), wholesale_price:Number(i.wholesale_price)})));
+    setSaleMode(x.order_type); setCustomerName(x.customer_name || "");
+    setCustomerDetails({email:x.customer_email || "default@gmail.com", phone:x.customer_phone || "", address:x.customer_address || ""});
+    setPaymentMethod(x.payment_method); setPaymentMode(x.payment_mode); setAmountPaidInput(x.amount_paid_input || "0");
+    setPaymentDueDate(x.payment_due_date || ""); setPaymentNotes(x.payment_notes || "");
+    setDraft({id:d.id,revision:d.revision}); pendingDraftId.current=d.id;
+    setDraftsOpen(false); setDraftError(""); setCheckoutError(null);
+  };
+  const saveDraft = async () => {
+    if (operationGate.current || !cart.length || uncertainDraft) return;
+    setDraftError("");
+    if (hasInvalidCartPrice || cart.some(i=>!Number.isInteger(Number(i.quantity))||Number(i.quantity)<1)) {setDraftError(t("Enter valid cart quantities and prices before saving."));return;}
+    if (!window.crypto?.randomUUID) {setDraftError(t("A secure browser is required to save drafts."));return;}
+    const id=draft?.id || pendingDraftId.current || window.crypto.randomUUID(); pendingDraftId.current=id;
+    operationGate.current=true;setDraftBusy(true);
+    try {
+      await api.put(`sales/cart-drafts/${id}/`,{revision:draft?.revision ?? null,snapshot:{
+        items:cart.map(i=>({variant:i.variant,quantity:Number(i.quantity),price_at_sale:priceString(i.price_at_sale),price_overridden:!!i.price_overridden})),
+        customer_name:customerName,customer_email:customerDetails.email,customer_phone:customerDetails.phone,customer_address:customerDetails.address,
+        order_type:saleMode,payment_method:paymentMethod,payment_mode:paymentMode,amount_paid_input:amountPaidInput,payment_due_date:paymentDueDate||null,payment_notes:paymentNotes
+      }});
+      // Hold and clear the working cart only after server confirms the save.
+      clearCart(); showToast(t("Draft saved. No stock or payment recorded."),"success");
+    } catch(e) {const d=e.response?.data; if(!e.response || e.response.status>=500) setDraftSavePending(true);setDraftError(typeof d?.detail==="string"?d.detail:(d?JSON.stringify(d):t("Draft save outcome uncertain. Retry saving the same cart.")));}
+    finally{operationGate.current=false;setDraftBusy(false);}
+  };
+
   const handleCheckout = async () => {
-    if (cart.length === 0 || isCheckingOut) return;
+    if (cart.length === 0 || isCheckingOut || operationGate.current || draftSavePending) return;
     setCheckoutError(null);
 
     if (hasNegotiatedPrice && !canOverrideUnitPrice) {
@@ -497,6 +542,7 @@ export default function POS() {
       return;
     }
 
+    operationGate.current=true;
     setIsCheckingOut(true);
     try {
       const payload = {
@@ -521,7 +567,7 @@ export default function POS() {
         payload.payment_notes = paymentNotes.trim();
       }
 
-      const response = await api.post("sales/orders/", payload);
+      const response = draft ? await api.post(`sales/cart-drafts/${draft.id}/checkout/`, {revision:draft.revision,checkout:payload}) : await api.post("sales/orders/", payload);
       const savedOrderId = response.data?.id;
 
       // A confirmed POST is the only point at which a receipt becomes available.
@@ -535,6 +581,7 @@ export default function POS() {
           : "",
       );
       showToast("Sale completed successfully!", "success");
+      setDraft(null); pendingDraftId.current=null; setUncertainDraft(false);
       setCart([]);
       setCustomerName("");
       setCustomerDetails({ email: "default@gmail.com", phone: "", address: "" });
@@ -544,6 +591,7 @@ export default function POS() {
       setPaymentDueDate("");
       setPaymentNotes("");
     } catch (err) {
+      if (draft && (!err.response || err.response.status>=500 || err.response.data?.completed_order)) setUncertainDraft(true);
       const responseData = err.response?.data;
       const backendError =
         typeof responseData?.detail === "string"
@@ -556,6 +604,7 @@ export default function POS() {
       setCheckoutError(backendError);
       showToast("Checkout failed. Please try again.", "error");
     } finally {
+      operationGate.current=false;
       setIsCheckingOut(false);
     }
   };
@@ -833,6 +882,17 @@ export default function POS() {
         </div>
 
         <div className="pos-checkout">
+          {draftBusy&&<div role="status" style={{position:"fixed",inset:0,zIndex:1100,background:"#0f172a55",display:"grid",placeItems:"center"}}><div style={{padding:20,background:"white",borderRadius:10,color:"#0f172a"}}>{t("Saving draft...")}</div></div>}
+          <div style={{display:"flex",flexWrap:"wrap",gap:8,marginBottom:10}}>
+            <button type="button" style={styles.customerDetailsBtn} disabled={!cart.length||draftBusy||isCheckingOut||uncertainDraft} onClick={saveDraft}>{t("Save & hold cart")}</button>
+            <button type="button" style={styles.customerDetailsBtn} disabled={draftBusy||isCheckingOut||uncertainDraft||draftSavePending} onClick={()=>setDraftsOpen(true)}>{t("Saved carts")}</button>
+          </div>
+          {draft&&<div role="status" style={styles.helpText}>{t("Resumed draft — checkout will close this saved cart.")}</div>}
+          {uncertainDraft&&<div role="alert" style={styles.error}>{t("Checkout outcome uncertain. Do not start a new sale. Check Order History or retry the same draft checkout.")}</div>}
+          {draftError&&<div role="alert" style={styles.error}>{draftError}</div>}
+          {draftSavePending&&<div role="alert" style={styles.error}>{t("Draft save outcome uncertain. Retry saving the same cart.")}</div>}
+          {draftsOpen&&<CartDraftsModal onClose={()=>setDraftsOpen(false)} onResume={resumeDraft}/>}
+
 
 
           <div style={{ display: "flex", gap: "8px", marginBottom: "12px" }}>
@@ -929,7 +989,7 @@ export default function POS() {
 
           <button
             type="button"
-            disabled={cart.length === 0 || isCheckingOut ||
+            disabled={cart.length === 0 || isCheckingOut || draftBusy || draftSavePending ||
               hasInvalidCartPrice || paidMinor === null || overpayment ||
               (needsBackendChanges && !BACKEND_SUPPORTS_CREDIT_AND_PRICE_OVERRIDES)}
             onClick={handleCheckout}

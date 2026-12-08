@@ -202,7 +202,7 @@ export default function ReceiveStock() {
   const pickerLabels = language === "my"
     ? {
         search: "ပစ္စည်းအမည်၊ SKU၊ အရောင် သို့မဟုတ် Size ဖြင့်ရှာရန်...",
-        sort: "အစီအစဉ်စီရန်",
+        sort: "စီရန်",
         nameAsc: "ပစ္စည်းအမည် A–Z",
         nameDesc: "ပစ္စည်းအမည် Z–A",
         skuAsc: "SKU A–Z",

@@ -116,7 +116,7 @@ export default function AddPurchaseOrder() {
   const labels = language === "my"
     ? {
         search: "ပစ္စည်းအမည် သို့မဟုတ် SKU ဖြင့်ရှာရန်...",
-        sort: "အစီအစဉ်စီရန်",
+        sort: "စီရန်",
         nameAsc: "ပစ္စည်းအမည် (က→အ / A–Z)",
         nameDesc: "ပစ္စည်းအမည် (အ→က / Z–A)",
         skuAsc: "SKU (A–Z)",

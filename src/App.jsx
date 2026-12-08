@@ -30,6 +30,7 @@ import EditSupplierModal from "./pages/EditSupplier";
 import PurchaseOrders from "./pages/PurchaseOrders";
 import AddPurchaseOrder from "./pages/AddPurchaseOrder";
 import OrderHistory from "./pages/OrderHistory";
+import ReturnsCentre from "./pages/ReturnsCentre";
 import Customers from "./pages/Customers";
 import EditProduct from "./pages/EditProduct";
 import PrintLabels from "./pages/PrintLabels";
@@ -101,6 +102,7 @@ function App() {
             element={<AddPurchaseOrder />}
           />
           <Route path="/orders" element={<OrderHistory />} />
+          <Route path="/returns" element={<ReturnsCentre />} />
           <Route path="/customers" element={<Customers />} />
           <Route path="/products/edit/:id" element={<EditProduct />} />
           <Route path="/inventory/labels" element={<PrintLabels />} />

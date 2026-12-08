@@ -1,4 +1,5 @@
-import { T } from "../../i18n/LanguageContext";
+import { T, useLanguage } from "../../i18n/LanguageContext";
+import { orderLockReason, lockMessage, apiMessage } from "./purchaseOrderActions";
 import { useState, useEffect } from "react";
 import { AlertTriangle, Loader2, X } from "lucide-react";
 import api from "../../libs/api";
@@ -8,6 +9,8 @@ export default function DeletePurchaseOrderModal({
   onClose,
   onSuccess,
 }) {
+  const { language } = useLanguage();
+  const reason = orderLockReason(order);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -22,13 +25,14 @@ export default function DeletePurchaseOrderModal({
   if (!order) return null;
 
   const handleDelete = async () => {
+    if (loading || reason) return;
     try {
       setLoading(true);
       setError("");
       await api.delete(`/purchasing/purchase-orders/${order.id}/`);
       onSuccess?.();
     } catch (err) {
-      setError("Unable to delete order. Please try again.");
+      setError(apiMessage(err, "Unable to delete order. Please try again."));
     } finally {
       setLoading(false);
     }
@@ -45,9 +49,9 @@ export default function DeletePurchaseOrderModal({
           <AlertTriangle size={32} color="#dc2626" />
         </div>
 
-        <h2 style={styles.title}><T text={"Delete Order?"} /></h2>
+        <h2 style={styles.title}>{reason ? (language === "my" ? "အော်ဒါ ဖျက်၍မရပါ" : "Order protected") : <T text={"Delete Order?"} />}</h2>
         <p style={styles.description}>
-          <T text={"This will permanently delete"} /><strong><T text={"PO #"} />{order.id}</strong>.
+          <strong><T text={"PO #"} />{order.id}</strong> — {reason ? lockMessage(reason, language) : (language === "my" ? "ဤအော်ဒါကို အပြီးဖျက်မည်။" : "This will permanently delete the order.")}
         </p>
 
         {error && <div style={styles.errorBox}>{error}</div>}
@@ -59,7 +63,7 @@ export default function DeletePurchaseOrderModal({
             style={styles.cancelButton}
           >
             <T text={"Cancel"} /></button>
-          <button
+          {!reason && <button
             onClick={handleDelete}
             disabled={loading}
             style={styles.deleteButton}
@@ -67,9 +71,9 @@ export default function DeletePurchaseOrderModal({
             {loading ? (
               <Loader2 size={18} className="animate-spin" />
             ) : (
-              "Delete Order"
+              <T text={"Delete Order"} />
             )}
-          </button>
+          </button>}
         </div>
       </div>
     </div>

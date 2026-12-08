@@ -455,6 +455,27 @@ export default function Dashboard() {
         />
       </section>
 
+      <section style={dashExtras.section} aria-label="Exchange activity">
+        <h2 style={dashExtras.sectionHeading}>{tx("Exchange activity", "လဲလှယ်မှုစာရင်း")}</h2>
+        <p style={dashExtras.sectionSub}>{tx("Selected date range. Original sales and gross profit above exclude exchange differences and costs.", "ရွေးချယ်ထားသော ရက်စွဲအတွင်း။ အထက်ပါ မူလအရောင်းနှင့် အကြမ်းအမြတ်တွင် လဲလှယ်ငွေကွာခြားချက်နှင့် ကုန်ကျစရိတ် မပါဝင်ပါ။")}</p>
+        <div style={dashExtras.financialGrid}>
+          <div><strong>{tx("Completed exchanges", "ပြီးစီးသော လဲလှယ်မှုများ")}</strong><p>{formatNumber(summary.exchange_count)}</p></div>
+          <div><strong>{tx("Additional payments received", "ထပ်မံလက်ခံရရှိငွေ")}</strong><p>{formatMoney(summary.exchange_additional_paid)}</p></div>
+          <div><strong>{tx("Replacement stock cost", "လဲပေးသောပစ္စည်း တန်ဖိုး (ဝယ်ရင်းဈေး)")}</strong><p>{formatMoney(summary.exchange_replacement_cost)}</p></div>
+        </div>
+      </section>
+
+      {isAdmin && summary.reconciliation && <section style={dashExtras.section} aria-label="Financial reconciliation">
+        <h2 style={dashExtras.sectionHeading}>{tx("Adjusted financial activity", "ပြင်ဆင်ပြီး ငွေစာရင်း")}</h2>
+        <p style={dashExtras.sectionSub}>{tx("Selected period, Myanmar time. Estimated margin excludes supplier recoveries, warehouse losses and overhead. Recorded cash flow is not a bank balance.", "မြန်မာစံတော်ချိန် ရွေးချယ်ရက်အပိုင်းအခြား။ ခန့်မှန်းအမြတ်တွင် ပေးသွင်းသူပြန်ရမှု၊ ဂိုဒေါင်ဆုံးရှုံးမှုနှင့် အထွေထွေစရိတ် မပါပါ။")}</p>
+        <div style={dashExtras.financialGrid}>
+          <div><strong>{tx("Adjusted sales", "ပြင်ဆင်ပြီး ရောင်းအား")}</strong><p>{formatMoney(summary.reconciliation.net_sales)}</p></div>
+          <div><strong>{tx("Estimated margin before supplier recovery", "ပေးသွင်းသူထံမှ ပြန်ရမှု မပါသေးသော ခန့်မှန်းအမြတ်")}</strong><p>{formatMoney(summary.reconciliation.estimated_margin_before_supplier_recovery)}</p></div>
+          <div><strong>{tx("Recorded trade cash flow", "ကုန်ရောင်းဝယ်မှု ငွေအဝင်အထွက်")}</strong><p>{formatMoney(summary.reconciliation.recorded_trade_cash_flow)}</p></div>
+        </div>
+        <Link to="/returns">{tx("Open Returns & Exchanges → Quality analytics for details and CSV", "ပြန်အပ် / လဲလှယ်မှု → အရည်အသွေးသုံးသပ်ချက်တွင် အသေးစိတ်နှင့် CSV ကြည့်ရန်")}</Link>
+      </section>}
+
       {/* Financial balances: all-time snapshots, independent of the sales chart range */}
       <section style={dashExtras.section} aria-label="Customer and supplier outstanding balances">
         <div style={dashExtras.headingRow}>
@@ -463,20 +484,20 @@ export default function Dashboard() {
             <p style={dashExtras.sectionSub}>{tx("All-time balances · not restricted by the sales date filter", "စုစုပေါင်း လက်ကျန်ငွေများ (အထက်ပါ ရက်စွဲ Filter နှင့် မသက်ဆိုင်ပါ)")}</p>
           </div>
           <button type="button" style={dashExtras.secondaryButton} onClick={() => setFinanceRefresh((n) => n + 1)} disabled={financeLoading}>
-            <RefreshCw size={16} /> {tx("Refresh balances", "ကျန်ငွေများ ပြန်ဖတ်ရန်")}
+            <RefreshCw size={16} /> {tx("Refresh balances", "ကျန်ငွေစာရင်း ပြန်ယူရန်")}
           </button>
         </div>
-        {financeError && <div style={styles.errorBanner} role="alert">{tx("Could not load complete outstanding records:", "ကျန်ငွေစာရင်းအပြည့်အစုံ ဖတ်မရပါ —")} {financeError}</div>}
+        {financeError && <div style={styles.errorBanner} role="alert">{tx("Could not load complete outstanding records:", "ကျန်ငွေစာရင်းအပြည့်အစုံ မရနိုင်ပါ —")} {financeError}</div>}
         <div style={dashExtras.financialGrid}>
           <div style={dashExtras.balanceCard}>
-            <span style={dashExtras.kpiLabel}><HandCoins size={17} /> {tx("Customers owe us", "ဝယ်ယူသူများထံမှ ရရန်ကျန်ငွေ")}</span>
+            <span style={dashExtras.kpiLabel}><HandCoins size={17} /> {tx("Customers owe us", "ဖောက်သည်များထံမှ ရရန်ကျန်ငွေ")}</span>
             <strong style={dashExtras.kpiValue}>{financeLoading || !finance ? "—" : formatMoney(finance.customerOutstanding)}</strong>
-            <span style={dashExtras.muted}>{finance && !financeLoading ? `${finance.overdueCustomerCount} ${tx("overdue orders", "ရက်ကျော်အော်ဒါ")}` : tx("Verifying balances...", "ကျန်ငွေများ စစ်ဆေးနေသည်...")}</span>
+            <span style={dashExtras.muted}>{finance && !financeLoading ? `${finance.overdueCustomerCount} ${tx("overdue orders", "ရက်လွန်အော်ဒါ")}` : tx("Verifying balances...", "ကျန်ငွေများ စစ်ဆေးနေသည်...")}</span>
           </div>
           <div style={dashExtras.balanceCard}>
-            <span style={dashExtras.kpiLabel}><Wallet size={17} /> {tx("We owe suppliers", "ပစ္စည်းပေးသွင်းသူများအား ပေးရန်ကျန်ငွေ")}</span>
+            <span style={dashExtras.kpiLabel}><Wallet size={17} /> {tx("We owe suppliers", "ပေးသွင်းသူများအား ပေးရန်ကျန်ငွေ")}</span>
             <strong style={dashExtras.kpiValue}>{financeLoading || !finance ? "—" : formatMoney(finance.supplierOutstanding)}</strong>
-            <span style={dashExtras.muted}>{finance && !financeLoading ? `${finance.overdueSupplierCount} ${tx("overdue purchase orders", "ရက်ကျော်ဝယ်ယူမှုအော်ဒါ")}` : tx("Verifying balances...", "ကျန်ငွေများ စစ်ဆေးနေသည်...")}</span>
+            <span style={dashExtras.muted}>{finance && !financeLoading ? `${finance.overdueSupplierCount} ${tx("overdue purchase orders", "ရက်ကျော်ကုန်မှာစာ")}` : tx("Verifying balances...", "ကျန်ငွေများ စစ်ဆေးနေသည်...")}</span>
           </div>
           <div style={dashExtras.balanceCard}>
             <span style={dashExtras.kpiLabel}><Landmark size={17} /> {tx("Net receivable position", "ရရန်နှင့် ပေးရန် ကွာခြားချက်")}</span>
@@ -488,31 +509,31 @@ export default function Dashboard() {
           <>
             <div style={dashExtras.noticeRow}>
               <AlertTriangle size={17} color="#b45309" />
-              <span>{tx("Overdue customer balances:", "ရက်ကျော် ဝယ်ယူသူရရန်ငွေ:")} <strong>{formatMoney(finance.overdueCustomerAmount)}</strong> · {tx("Overdue supplier balances:", "ရက်ကျော် ပေးသွင်းသူပေးရန်ငွေ:")} <strong>{formatMoney(finance.overdueSupplierAmount)}</strong></span>
+              <span>{tx("Overdue customer balances:", "ရက်ကျော် ဖောက်သည်ရရန်ငွေ:")} <strong>{formatMoney(finance.overdueCustomerAmount)}</strong> · {tx("Overdue supplier balances:", "ရက်ကျော် ပေးသွင်းသူပေးရန်ငွေ:")} <strong>{formatMoney(finance.overdueSupplierAmount)}</strong></span>
             </div>
             {(finance.unverifiedSales > 0 || finance.unverifiedPurchases > 0) && (
               <p style={dashExtras.warning}>{tx("Unverified legacy records excluded from balances:", "မစစ်ဆေးရသေးသော အဟောင်းစာရင်းများကို ကျန်ငွေထဲ မထည့်ထားပါ:")} {finance.unverifiedSales} {tx("sales", "အရောင်း")}, {finance.unverifiedPurchases} {tx("purchases", "ဝယ်ယူမှု")}</p>
             )}
             <div style={dashExtras.dueGrid}>
               <div style={dashExtras.duePanel}>
-                <h3 style={dashExtras.smallHeading}>{tx("Largest unpaid customer orders", "အများဆုံးရရန်ကျန်သော အရောင်းအော်ဒါများ")}</h3>
+                <h3 style={dashExtras.smallHeading}>{tx("Largest unpaid customer orders", "ရရန်ကျန်ငွေ အများဆုံး အရောင်းများ")}</h3>
                 {finance.dueCustomers.length === 0 ? <p style={dashExtras.muted}>{tx("No verified unpaid sales.", "အတည်ပြုပြီး မချေရသေးသော အရောင်းမရှိပါ။")}</p> : finance.dueCustomers.map((o) => (
                   <div key={o.id} style={dashExtras.dueRow}>
-                    <span style={dashExtras.dueName}>{o.customer_name || tx("Walk-in customer", "ဝယ်သူအမည်မဖော်ပြထား")}</span>
+                    <span style={dashExtras.dueName}>{o.customer_name || tx("Walk-in customer", "ဖောက်သည်အမည် မသွင်းထားပါ")}</span>
                     <span style={dashExtras.dueAmount}>{formatMoney(o.balance_due)}</span>
                   </div>
                 ))}
                 <Link to="/orders" style={dashExtras.pageLink}>{tx("Open order history", "အရောင်းမှတ်တမ်းဖွင့်ရန်")}</Link>
               </div>
               <div style={dashExtras.duePanel}>
-                <h3 style={dashExtras.smallHeading}>{tx("Largest unpaid purchase orders", "အများဆုံးပေးရန်ကျန်သော ဝယ်ယူမှုအော်ဒါများ")}</h3>
+                <h3 style={dashExtras.smallHeading}>{tx("Largest unpaid purchase orders", "ပေးရန်ကျန်ငွေ အများဆုံး ကုန်မှာစာများ")}</h3>
                 {finance.dueSuppliers.length === 0 ? <p style={dashExtras.muted}>{tx("No verified unpaid purchases.", "အတည်ပြုပြီး မချေရသေးသော ဝယ်ယူမှုမရှိပါ။")}</p> : finance.dueSuppliers.map((o) => (
                   <div key={o.id} style={dashExtras.dueRow}>
                     <span style={dashExtras.dueName}>{o.supplier_name || `PO #${o.id}`}</span>
                     <span style={dashExtras.dueAmount}>{formatMoney(o.balance_due)}</span>
                   </div>
                 ))}
-                <Link to="/purchasing/purchase-orders" style={dashExtras.pageLink}>{tx("Open purchase orders", "ဝယ်ယူမှုအော်ဒါများ ဖွင့်ရန်")}</Link>
+                <Link to="/purchasing/purchase-orders" style={dashExtras.pageLink}>{tx("Open purchase orders", "ကုန်မှာစာများ ဖွင့်ရန်")}</Link>
               </div>
             </div>
           </>
@@ -523,7 +544,7 @@ export default function Dashboard() {
       <section style={dashExtras.section} aria-label="Excel reports">
         <div style={dashExtras.headingRow}>
           <div>
-            <h2 style={dashExtras.sectionHeading}>{tx("Excel report downloads", "Excel အစီရင်ခံစာ ထုတ်ယူရန်")}</h2>
+            <h2 style={dashExtras.sectionHeading}>{tx("Excel report downloads", "Excel စာရင်းထုတ်ရန်")}</h2>
             <p style={dashExtras.sectionSub}>{tx("All available records · separate .xlsx workbooks for each report", "ရရှိနိုင်သော စာရင်းအားလုံးကို Excel ဖိုင်အဖြစ် ထုတ်ယူရန်")}</p>
           </div>
           <Download size={21} color="#2563eb" />
@@ -535,11 +556,11 @@ export default function Dashboard() {
               ["purchases", "Purchase Order History", "ဝယ်ယူမှုမှတ်တမ်း"],
               ["outstanding", "Outstanding Balances", "ရရန် / ပေးရန် ကျန်ငွေ"],
               ["returns", "Supplier Returns", "ပစ္စည်းပြန်အပ်မှုမှတ်တမ်း"],
-              ["contacts", "Customer Names & Phones", "ဝယ်ယူသူအမည်နှင့် ဖုန်းနံပါတ်များ"],
+              ["contacts", "Customer Names & Phones", "ဖောက်သည်အမည်နှင့် ဖုန်းနံပါတ်များ"],
             ].map(([kind, en, my]) => (
               <button type="button" key={kind} style={dashExtras.exportButton} disabled={Boolean(exporting)} onClick={() => handleReport(kind)}>
                 {exporting === kind ? <RefreshCw size={17} /> : <Download size={17} />}
-                <span>{exporting === kind ? tx("Preparing Excel...", "Excel ပြုလုပ်နေသည်...") : tx(en, my)}</span>
+                <span>{exporting === kind ? tx("Preparing Excel...", "Excel ဖိုင်ထုတ်နေသည်...") : tx(en, my)}</span>
               </button>
             ))}
           </div>
