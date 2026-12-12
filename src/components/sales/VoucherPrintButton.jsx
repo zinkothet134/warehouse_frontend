@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from "react";
+import { nativePrintMode, printNativeVoucher } from "../../libs/nativePrint";
 import api from "../../libs/api";
 import { useLanguage } from "../../i18n/LanguageContext";
 
@@ -14,7 +15,7 @@ const labels = {
   "Secure browser context and storage required.": "လုံခြုံသော ဘရောက်ဇာနှင့် စာရင်းသိမ်းဆည်းမှု လိုအပ်ပါသည်။",
 };
 const style={minHeight:36,padding:"6px 9px",border:"1px solid #cbd5e1",borderRadius:7,background:"white",color:"#1e40af",cursor:"pointer",fontSize:13};
-export default function VoucherPrintButton({ kind, recordId, disabled=false, label="Print voucher" }) {
+function CloudVoucherPrintButton({ kind, recordId, disabled=false, label="Print voucher" }) {
   const { language }=useLanguage(); const lang=language==="my"?"my":"en";
   const tr=s=>lang==="my"?(labels[s]||s):s;
   const key=`chue-voucher-v1:${location.hostname}:${kind}:${recordId}`;
@@ -36,6 +37,7 @@ export default function VoucherPrintButton({ kind, recordId, disabled=false, lab
   },[saved]); // one timer for the currently known job
   const queue=async()=>{
     if(disabled||lock.current)return;
+    if(nativePrintMode()){setError("Native printing is available. Reload the page before requesting a new voucher.");return;}
     if(saved?.job&&!terminal.has(saved.job.state))return;
     if(saved?.job&&!window.confirm(tr("Confirm reprint after checking the paper. This may print another copy.")))return;
     lock.current=true;setBusy(true);setError("");
@@ -54,4 +56,32 @@ export default function VoucherPrintButton({ kind, recordId, disabled=false, lab
     {saved?.job&&<><small role="status" style={{overflowWrap:"anywhere"}}>#{saved.job.id} · {tr(saved.job.state)}</small>{!terminal.has(saved.job.state)&&<button type="button" style={style} disabled={busy} onClick={status}>{tr("Refresh print status")}</button>}</>}
     {error&&<small role="alert" style={{color:"#b91c1c",overflowWrap:"anywhere"}}>{String(error)}</small>}
   </div>;
+}
+
+// Keep the cloud component unchanged outside the opt-in native pilot.
+function NativeVoucherPrintButton({kind, recordId, disabled=false, label="Print voucher"}) {
+  const {language} = useLanguage();
+  const lang = language === "my" ? "my" : "en";
+  const [busy,setBusy] = useState(false);
+  const [result,setResult] = useState(null);
+  const lock = useRef(false);
+  const alive = useRef(true);
+  useEffect(() => {alive.current=true; return () => {alive.current=false;};}, []);
+  const print = async () => {
+    if (disabled || lock.current) return;
+    lock.current=true; setBusy(true); setResult(null);
+    try {
+      const r = await printNativeVoucher(kind, recordId, lang);
+      if (alive.current) setResult(r);
+    } catch {
+      if (alive.current) setResult({status:"UNKNOWN",message:"Check physical paper before requesting another copy."});
+    } finally {lock.current=false; if (alive.current) setBusy(false);}
+  };
+  return <div style={{display:"grid",gap:4,minWidth:100,marginTop:4}}>
+    <button type="button" style={style} disabled={disabled||busy} onClick={print}>{busy ? (lang === "my" ? "ပြင်ဆင်နေသည်…" : "Preparing…") : `${lang === "my" ? (labels[label] || label) : label} · iPad`}</button>
+    {result && <small role="status" style={{overflowWrap:"anywhere",color:result.status === "SENT" ? "#15803d" : "#b45309"}}>{lang === "my" ? (labels[result.status] || result.status) : result.status} — {result.message}</small>}
+  </div>;
+}
+export default function VoucherPrintButton(props) {
+  return nativePrintMode() ? <NativeVoucherPrintButton key={`${props.kind}:${props.recordId}`} {...props}/> : <CloudVoucherPrintButton key={`${props.kind}:${props.recordId}`} {...props}/>;
 }

@@ -1,6 +1,7 @@
 import { T, useLanguage } from "../../i18n/LanguageContext";
 import React, { useEffect, useState, useRef } from "react";
 import api from "../../libs/api";
+import { nativePrintMode, printNativeReceipt } from "../../libs/nativePrint";
 import { createPortal } from "react-dom";
 import { X, Printer, Receipt } from "lucide-react";
 
@@ -20,6 +21,7 @@ const formatMoney = (value) => `${formatAmount(value)} ${CURRENCY_LABEL}`;
 export default function ReceiptModal({ order, onClose }) {
   const { t, language } = useLanguage();
   const mm = language === "my";
+  const nativeMode = nativePrintMode();
   const label = (en, my) => mm ? my : en;
   const states = { PENDING: "စောင့်ဆိုင်းနေသည်", PROCESSING: "ထုတ်ရန် ပြင်ဆင်နေသည်", SENT: "ပရင်တာသို့ ပို့ပြီး (စာရွက်စစ်ပါ)", FAILED: "မအောင်မြင်ပါ", UNKNOWN: "အခြေအနေ မသေချာပါ" };
   const formatMoney = (value) => `${formatAmount(value)} ${mm ? "ကျပ်" : "MMK"}`;
@@ -45,13 +47,14 @@ export default function ReceiptModal({ order, onClose }) {
   // Close on Escape key
   useEffect(() => {
     const handleEsc = (e) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape" && (!nativeMode || !inFlight.current)) onClose();
     };
     window.addEventListener("keydown", handleEsc);
     return () => window.removeEventListener("keydown", handleEsc);
-  }, [onClose]);
+  }, [onClose, nativeMode]);
 
   const [job, setJob] = useState(null);
+  const [nativeResult, setNativeResult] = useState(null);
   const [printError, setPrintError] = useState("");
   const [busy, setBusy] = useState(false);
   const requestId = useRef(null);
@@ -59,15 +62,22 @@ export default function ReceiptModal({ order, onClose }) {
   const orderId = order?.id;
   useEffect(() => {
     setJob(null);
+    setNativeResult(null);
     setPrintError("");
     requestId.current = null;
   }, [orderId]);
+  const safeClose = () => { if (!nativeMode || !inFlight.current) onClose(); };
   const thermalPrint = async () => {
     if (inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
     setPrintError("");
     try {
+      if (nativeMode || nativePrintMode()) {
+        const result = await printNativeReceipt(orderId, language);
+        setNativeResult(result);
+        return;
+      }
       requestId.current ||= crypto.randomUUID();
       const response = await api.post(`sales/orders/${orderId}/receipt-print/`, {request_id: requestId.current, language});
       setJob(response.data);
@@ -92,7 +102,7 @@ export default function ReceiptModal({ order, onClose }) {
 
   // A body-level portal isolates receipt printing from the POS layout/sidebar.
   return createPortal(
-    <div className="pos-receipt-overlay" style={styles.overlay} onClick={onClose}>
+    <div className="pos-receipt-overlay" style={styles.overlay} onClick={safeClose}>
       <style>{`
         /* The printer driver must also use the matching 58/80-mm paper size. */
         @page { size: auto; margin: 0; }
@@ -166,9 +176,16 @@ export default function ReceiptModal({ order, onClose }) {
               <option value="80">{label("80 mm", "၈၀ မီလီမီတာ")}</option>
             </select>
           </label>
-          <button onClick={thermalPrint} disabled={busy || !!job || !is58mm} style={styles.printBtn}>
-            <Printer size={16} /> {busy ? label("Sending...", "ပို့နေသည်...") : label("Thermal print", "ဘောင်ချာထုတ်ရန်")}</button>
-          <button onClick={handlePrint} style={styles.printBtn}>{label("Browser print", "ပုံမှန်ထုတ်ရန်")}</button>
+          <button onClick={thermalPrint} disabled={busy || !!job || !!nativeResult || !is58mm} style={styles.printBtn}>
+            <Printer size={16} /> {busy ? label("Sending...", "ပို့နေသည်...") : (nativeMode ? label("iPad direct print", "iPad မှ တိုက်ရိုက်ထုတ်ရန်") : label("Thermal print", "ဘောင်ချာထုတ်ရန်"))}</button>
+          {!nativeMode && <button onClick={handlePrint} style={styles.printBtn}>{label("Browser print", "ပုံမှန်ထုတ်ရန်")}</button>}
+          {nativeMode && <small style={{width: "100%"}}>{nativeMode === "local" ? "LOCAL PILOT" : "ADMIN PRODUCTION PILOT"} — {label("No cloud job will be created.", "Cloud Job မဖန်တီးပါ။")}</small>}
+          {nativeResult && <div role="status" style={{width: "100%", color: nativeResult.status === "SENT" ? "#166534" : "#92400e"}}>
+            {mm ? (states[nativeResult.status] || nativeResult.status) : nativeResult.status}: {nativeResult.message}
+            <button onClick={() => {
+              if (window.confirm(label("Check the physical receipt and printer status first. Allow a separate print request?", "ဘောင်ချာထွက်ပြီးမပြီးနှင့် ပရင်တာအခြေအနေကို အရင်စစ်ပါ။ ထပ်ထုတ်မည်လား။"))) setNativeResult(null);
+            }}>{label("New print request", "ထပ်မံထုတ်ရန်")}</button>
+          </div>}
           {job && <div style={{width: "100%", color: "#334155"}} role="status">
             {label("Print job", "ပုံနှိပ်အမှတ်")} #{job.id}: {mm ? (states[job.state] || job.state) : (job.state === "SENT" ? "Sent to printer (check paper)" : job.state)}
             <button onClick={refreshJob}>{label("Refresh status", "အခြေအနေ ပြန်စစ်ရန်")}</button>
@@ -180,7 +197,7 @@ export default function ReceiptModal({ order, onClose }) {
           </div>}
           {printError && <div role="alert" style={{color: "#b91c1c", width: "100%"}}>{printError}</div>}
           {!is58mm && <small>{label("Thermal agent currently supports 58 mm only.", "လက်ရှိတွင် ၅၈ မီလီမီတာ စာရွက်သာ အသုံးပြုနိုင်ပါသည်။")}</small>}
-          <button onClick={onClose} style={styles.closeBtn}>
+          <button onClick={safeClose} disabled={nativeMode && busy} style={styles.closeBtn}>
             <X size={20} color="#64748b" />
           </button>
         </div>
