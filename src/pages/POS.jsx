@@ -1,4 +1,4 @@
-import { T, useT } from "../i18n/LanguageContext";
+import { T, useLanguage } from "../i18n/LanguageContext";
 import React, { useState, useEffect, useRef } from "react";
 import api from "../libs/api";
 import { jwtDecode } from "jwt-decode";
@@ -41,7 +41,7 @@ const canCurrentUserOverridePrice = () => {
 };
 
 export default function POS() {
-  const t = useT();
+  const { t, language } = useLanguage();
   const canOverrideUnitPrice = canCurrentUserOverridePrice();
   const [toast, setToast] = useState({ message: "", type: "success" });
   const [variants, setVariants] = useState([]);
@@ -689,7 +689,12 @@ export default function POS() {
               >
                 <T text={"Wholesale"} /></button>
             </div>
-            <div className="pos-count">{totalItems} <T text={" Items in Cart"} /></div>
+            <div className="pos-count" aria-live="polite" style={{ display: "grid", gap: "3px" }}>
+              <span data-chue-cart-type-count>
+                {cart.length} {language === "my" ? "ပစ္စည်းအမျိုးအစား" : "Product types"}
+              </span>
+              <span>{totalItems} <T text={" Items in Cart"} /></span>
+            </div>
           </div>
         </div>
 
