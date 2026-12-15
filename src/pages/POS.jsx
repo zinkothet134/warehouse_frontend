@@ -9,6 +9,7 @@ import Toast from "../components/common/Toast";
 import SkuScannerModal from "../components/sales/SkuScannerModal";
 import ReceiptModal from "../components/sales/ReceiptModal";
 import CartDraftsModal from "../components/sales/CartDraftsModal";
+import CustomerAccountPicker from "../components/sales/CustomerAccountPicker";
 
 // Preserve the currency displayed by the existing POS. Update centrally if needed.
 const CURRENCY_SYMBOL = "$";
@@ -72,6 +73,7 @@ export default function POS() {
   const operationGate = useRef(false);
   const pendingDraftId = useRef(null);
   const [customerName, setCustomerName] = useState("");
+  const [selectedCustomerId, setSelectedCustomerId] = useState(null);
   const [customerDetails, setCustomerDetails] = useState({
     email: "default@gmail.com",
     phone: "",
@@ -472,7 +474,7 @@ export default function POS() {
   };
 
   const clearCart = () => {
-    setCart([]); setCustomerName(""); setCustomerDetails({ email: "default@gmail.com", phone: "", address: "" });
+    setSelectedCustomerId(null); setCart([]); setCustomerName(""); setCustomerDetails({ email: "default@gmail.com", phone: "", address: "" });
     setPaymentMethod("CASH"); setPaymentMode("FULL"); setAmountPaidInput("0"); setPaymentDueDate(""); setPaymentNotes("");
     setDraft(null); pendingDraftId.current = null; setUncertainDraft(false); setDraftSavePending(false); setDraftError(""); setCheckoutError(null);
   };
@@ -481,7 +483,7 @@ export default function POS() {
     if (cart.length && !window.confirm(t("Replace the current cart? Unsaved changes will be lost."))) return;
     const x = d.snapshot;
     setCart(x.items.map(i => ({...i, retail_price:Number(i.retail_price), wholesale_price:Number(i.wholesale_price)})));
-    setSaleMode(x.order_type); setCustomerName(x.customer_name || "");
+    setSelectedCustomerId(x.customer_id || null); setSaleMode(x.order_type); setCustomerName(x.customer_name || "");
     setCustomerDetails({email:x.customer_email || "default@gmail.com", phone:x.customer_phone || "", address:x.customer_address || ""});
     setPaymentMethod(x.payment_method); setPaymentMode(x.payment_mode); setAmountPaidInput(x.amount_paid_input || "0");
     setPaymentDueDate(x.payment_due_date || ""); setPaymentNotes(x.payment_notes || "");
@@ -498,7 +500,7 @@ export default function POS() {
     try {
       await api.put(`sales/cart-drafts/${id}/`,{revision:draft?.revision ?? null,snapshot:{
         items:cart.map(i=>({variant:i.variant,quantity:Number(i.quantity),price_at_sale:priceString(i.price_at_sale),price_overridden:!!i.price_overridden})),
-        customer_name:customerName,customer_email:customerDetails.email,customer_phone:customerDetails.phone,customer_address:customerDetails.address,
+        customer_id:selectedCustomerId,customer_name:customerName,customer_email:customerDetails.email,customer_phone:customerDetails.phone,customer_address:customerDetails.address,
         order_type:saleMode,payment_method:paymentMethod,payment_mode:paymentMode,amount_paid_input:amountPaidInput,payment_due_date:paymentDueDate||null,payment_notes:paymentNotes
       }});
       // Hold and clear the working cart only after server confirms the save.
@@ -546,6 +548,7 @@ export default function POS() {
     setIsCheckingOut(true);
     try {
       const payload = {
+        ...(selectedCustomerId ? {customer: selectedCustomerId} : {}),
         customer_name: customerName,
         customer_email: customerDetails.email.trim().toLowerCase() === "default@gmail.com" ? "" : customerDetails.email,
         customer_phone: customerDetails.phone,
@@ -583,6 +586,7 @@ export default function POS() {
       showToast("Sale completed successfully!", "success");
       setDraft(null); pendingDraftId.current=null; setUncertainDraft(false);
       setCart([]);
+      setSelectedCustomerId(null);
       setCustomerName("");
       setCustomerDetails({ email: "default@gmail.com", phone: "", address: "" });
       setPaymentMethod("CASH");
@@ -895,8 +899,14 @@ export default function POS() {
 
 
 
+          <CustomerAccountPicker disabled={isCheckingOut || draftBusy || uncertainDraft || draftSavePending} onSelect={c=>{
+            setSelectedCustomerId(c.id); setCustomerName(c.name);
+            setCustomerDetails({email:c.email || "",phone:c.phone || "",address:c.address || ""});
+          }}/>
+          {selectedCustomerId && <div style={styles.helpText}>Customer account #{selectedCustomerId} <button type="button" disabled={isCheckingOut || draftBusy || uncertainDraft || draftSavePending} onClick={()=>{setSelectedCustomerId(null);setCustomerName("");setCustomerDetails({email:"default@gmail.com",phone:"",address:""});}}>Clear / ပြောင်းရန်</button></div>}
           <div style={{ display: "flex", gap: "8px", marginBottom: "12px" }}>
             <input
+              readOnly={!!selectedCustomerId}
               aria-label={t("Customer name")}
               value={customerName}
               onChange={(e) => setCustomerName(e.target.value)}
@@ -904,6 +914,7 @@ export default function POS() {
               style={{ ...styles.input, marginBottom: 0, flex: 1, minWidth: 0 }}
             />
             <button type="button"
+              disabled={!!selectedCustomerId}
               onClick={() => setIsCustomerModalOpen(true)}
               style={styles.customerDetailsBtn}>
               <T text={"+ Details"} /></button>

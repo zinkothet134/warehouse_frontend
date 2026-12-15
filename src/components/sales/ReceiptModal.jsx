@@ -60,6 +60,19 @@ export default function ReceiptModal({ order, onClose }) {
   const requestId = useRef(null);
   const inFlight = useRef(false);
   const orderId = order?.id;
+  const [accountData, setAccountData] = useState(null);
+  const [accountError, setAccountError] = useState(false);
+  const [accountRefresh, setAccountRefresh] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setAccountData(null); setAccountError(false);
+    if (orderId && order?.status === "COMPLETED") {
+      api.get(`sales/orders/${orderId}/receipt-balance/`).then(({data}) => {
+        if (active && String(data.id) === String(orderId) && data.account_balance) setAccountData(data);
+      }).catch(() => { if (active) setAccountError(true); });
+    }
+    return () => { active = false; };
+  }, [orderId, order?.status, accountRefresh]);
   useEffect(() => {
     setJob(null);
     setNativeResult(null);
@@ -94,9 +107,13 @@ export default function ReceiptModal({ order, onClose }) {
     } catch { setPrintError("Could not check print status."); }
   };
   if (!order) return null;
+  const accountReady = accountData && String(accountData.id) === String(orderId);
+  if (accountReady) order = {...order, ...accountData};
+  const account = accountReady ? accountData.account_balance : null;
 
   // Trigger browser print
   const handlePrint = () => {
+    if (order.status === "COMPLETED" && !accountReady) return;
     window.print();
   };
 
@@ -178,7 +195,7 @@ export default function ReceiptModal({ order, onClose }) {
           </label>
           <button onClick={thermalPrint} disabled={busy || !!job || !!nativeResult || !is58mm} style={styles.printBtn}>
             <Printer size={16} /> {busy ? label("Sending...", "ပို့နေသည်...") : (nativeMode ? label("iPad direct print", "iPad မှ တိုက်ရိုက်ထုတ်ရန်") : label("Thermal print", "ဘောင်ချာထုတ်ရန်"))}</button>
-          {!nativeMode && <button onClick={handlePrint} style={styles.printBtn}>{label("Browser print", "ပုံမှန်ထုတ်ရန်")}</button>}
+          {!nativeMode && <button onClick={handlePrint} disabled={order.status === "COMPLETED" && !accountReady} style={styles.printBtn}>{label("Browser print", "ပုံမှန်ထုတ်ရန်")}</button>}
           {nativeMode && <small style={{width: "100%"}}>{nativeMode === "local" ? "LOCAL PILOT" : "ADMIN PRODUCTION PILOT"} — {label("No cloud job will be created.", "Cloud Job မဖန်တီးပါ။")}</small>}
           {nativeResult && <div role="status" style={{width: "100%", color: nativeResult.status === "SENT" ? "#166534" : "#92400e"}}>
             {mm ? (states[nativeResult.status] || nativeResult.status) : nativeResult.status}: {nativeResult.message}
@@ -195,6 +212,7 @@ export default function ReceiptModal({ order, onClose }) {
               }
             }}>{label("New print request", "ထပ်မံထုတ်ရန်")}</button>}
           </div>}
+          {order.status === "COMPLETED" && <button type="button" disabled={busy} onClick={() => setAccountRefresh(v => v + 1)}>{label("Refresh balance", "ကျန်ငွေ ပြန်စစ်ရန်")}</button>}
           {printError && <div role="alert" style={{color: "#b91c1c", width: "100%"}}>{printError}</div>}
           {!is58mm && <small>{label("Thermal agent currently supports 58 mm only.", "လက်ရှိတွင် ၅၈ မီလီမီတာ စာရွက်သာ အသုံးပြုနိုင်ပါသည်။")}</small>}
           <button onClick={safeClose} disabled={nativeMode && busy} style={styles.closeBtn}>
@@ -383,6 +401,18 @@ export default function ReceiptModal({ order, onClose }) {
             </>
           )}
 
+          {order.status === "COMPLETED" && <div style={styles.summarySection}>
+            {!account && <div>{accountError ? label("Account balance unavailable; refresh.", "အကြွေးစာရင်း မရရှိသေးပါ။ ပြန်စစ်ပါ။") : label("Loading account balance…", "အကြွေးစာရင်း ရယူနေသည်…")}</div>}
+            {account && account.status !== "unlinked" && <>
+              <strong>{label("Customer account (live)", "ဖောက်သည်၏ လက်ရှိအကြွေးစာရင်း")}</strong>
+              {[["Previous orders due", "ယခင်အကြွေးကျန်ငွေ", account.previous_due], ["This order due", "ယခုဘောင်ချာကျန်ငွေ", account.current_due], ...(Number(account.newer_due) > 0 ? [["Later orders due", "နောက်ပိုင်းအရောင်းကျန်ငွေ", account.newer_due]] : [])].map(([en, my, amount]) => <div key={en} style={styles.summaryRow}><span>{label(en,my)}</span><span>{amount == null ? label("Unverified", "အတည်မပြုရသေး") : formatMoney(amount)}</span></div>)}
+              <div style={styles.totalRow}><span>{account.total_due == null ? label("Known linked balance only", "အတည်ပြုပြီး ချိတ်ဆက်ထားသော ကျန်ငွေ") : label("Total outstanding", "စုစုပေါင်း ပေးရန်ကျန်ငွေ")}</span><strong>{formatMoney(account.total_due ?? account.known_due)}</strong></div>
+              {account.total_due == null && <small>{label("Account total not confirmed; review unverified orders or duplicate profiles.", "စုစုပေါင်း မအတည်ပြုရသေးပါ။ အကြွေးမှတ်တမ်းနှင့် ဖောက်သည်စာရင်း ပြန်စစ်ပါ။")}</small>}
+              <div><small>{label("Balance as of", "ကျန်ငွေစာရင်း အချိန်")}: {new Date(account.as_of).toLocaleString("en-GB", {timeZone: "Asia/Yangon"})}</small></div>
+            </>}
+            {account?.status === "unlinked" && order.customer_name && <small>{label("Customer account not linked; total outstanding unavailable.", "ဖောက်သည်အကောင့် မချိတ်ထားသဖြင့် စုစုပေါင်းကျန်ငွေ မသိရပါ။")}</small>}
+            <div style={styles.divider} />
+          </div>}
           {/* Footer */}
           <div style={styles.footer}>
             <p><T text={"Thank you for shopping with us!"} /></p>
