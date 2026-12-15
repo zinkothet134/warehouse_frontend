@@ -404,10 +404,10 @@ export default function ReceiptModal({ order, onClose }) {
           {order.status === "COMPLETED" && <div style={styles.summarySection}>
             {!account && <div>{accountError ? label("Account balance unavailable; refresh.", "အကြွေးစာရင်း မရရှိသေးပါ။ ပြန်စစ်ပါ။") : label("Loading account balance…", "အကြွေးစာရင်း ရယူနေသည်…")}</div>}
             {account && account.status !== "unlinked" && <>
-              <strong>{label("Customer account (live)", "ဖောက်သည်၏ လက်ရှိအကြွေးစာရင်း")}</strong>
-              {[["Previous orders due", "ယခင်အကြွေးကျန်ငွေ", account.previous_due], ["This order due", "ယခုဘောင်ချာကျန်ငွေ", account.current_due], ...(Number(account.newer_due) > 0 ? [["Later orders due", "နောက်ပိုင်းအရောင်းကျန်ငွေ", account.newer_due]] : [])].map(([en, my, amount]) => <div key={en} style={styles.summaryRow}><span>{label(en,my)}</span><span>{amount == null ? label("Unverified", "အတည်မပြုရသေး") : formatMoney(amount)}</span></div>)}
-              <div style={styles.totalRow}><span>{account.total_due == null ? label("Known linked balance only", "အတည်ပြုပြီး ချိတ်ဆက်ထားသော ကျန်ငွေ") : label("Total outstanding", "စုစုပေါင်း ပေးရန်ကျန်ငွေ")}</span><strong>{formatMoney(account.total_due ?? account.known_due)}</strong></div>
-              {account.total_due == null && <small>{label("Account total not confirmed; review unverified orders or duplicate profiles.", "စုစုပေါင်း မအတည်ပြုရသေးပါ။ အကြွေးမှတ်တမ်းနှင့် ဖောက်သည်စာရင်း ပြန်စစ်ပါ။")}</small>}
+              <strong>{label("Customer account (live)", "ဖောက်သည်၏ အကြွေးစာရင်း")}</strong>
+              {[["Previous orders due", "ယခင်အကြွေးကျန်ငွေ", account.previous_due], ["This order due", "ယခုအရောင်းကျန်ငွေ", account.current_due], ...(Number(account.newer_due) > 0 ? [["Later orders due", "နောက်ပိုင်းအရောင်းကျန်ငွေ", account.newer_due]] : [])].map(([en, my, amount]) => <div key={en} style={styles.summaryRow}><span>{label(en,my)}</span><span>{amount == null ? label("Unverified", "အတည်မပြုရသေး") : formatMoney(amount)}</span></div>)}
+              <div style={styles.totalRow}><span>{account.total_due == null ? label("Known linked balance only", "စာရင်းအရ ပေးရန်ကျန်ငွေ") : label("Total outstanding", "စုစုပေါင်း ပေးရန်ကျန်ငွေ")}</span><strong>{formatMoney(account.total_due ?? account.known_due)}</strong></div>
+              {account.total_due == null && <small>{label("Account total not confirmed; review unverified orders or duplicate profiles.", "မှတ်ချက် - အကြွေးစာရင်း ပြန်လည်စစ်ဆေးရန် ရှိပါသည်။")}</small>}
               <div><small>{label("Balance as of", "ကျန်ငွေစာရင်း အချိန်")}: {new Date(account.as_of).toLocaleString("en-GB", {timeZone: "Asia/Yangon"})}</small></div>
             </>}
             {account?.status === "unlinked" && order.customer_name && <small>{label("Customer account not linked; total outstanding unavailable.", "ဖောက်သည်အကောင့် မချိတ်ထားသဖြင့် စုစုပေါင်းကျန်ငွေ မသိရပါ။")}</small>}
