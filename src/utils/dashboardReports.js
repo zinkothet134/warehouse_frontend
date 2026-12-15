@@ -154,6 +154,16 @@ const h = {
     ["phone", "Phone number", 24], ["email", "Email", 32], ["address", "Address", 45],
     ["total_orders", "Completed orders", 18], ["total_spent", "Total spent (MMK)", 24, true],
     ["outstanding", "Outstanding (MMK)", 24, true],
+    ["latest_pos_remark", "Latest POS remark", 60],
+    ["remark_order_id", "Remark sale ID", 16],
+    ["remark_date", "Remark sale date / time", 26],
+  ],
+  customerRemarks: [
+    ["customer_id", "Customer ID", 14], ["name", "Customer", 30],
+    ["phone", "Phone number", 24], ["order_id", "Sale ID", 14],
+    ["created_at", "Sale date / time", 26], ["cashier", "Cashier", 24],
+    ["status", "Order status", 18], ["due_date", "Payment due date", 20],
+    ["remark", "POS remark", 70],
   ],
   customerTotals: [
     ["customer", "Customer", 30], ["phone", "Phone number", 24],
@@ -325,12 +335,59 @@ export async function exportBusinessReport(kind) {
     sheet(book, "Supplier Returns", h.returns, purchases.flatMap((o) => (o.return_requests || []).map((req) => rowForReturn(o, req))));
     filename = datedName("supplier_returns");
   } else if (kind === "contacts") {
-    const customers = await fetchAllPages("sales/customers/", 100);
-    sheet(book, "Customer Contacts", h.customers, customers.map((c) => ({
-      customer_id: str(c.id), name: str(c.name), phone: str(c.phone), email: str(c.email),
-      address: str(c.address), total_orders: Number(c.total_orders || 0),
-      total_spent: amount(c.total_spent), outstanding: amount(c.outstanding_balance),
-    })));
+    const [customers, orders] = await Promise.all([
+      fetchAllPages("sales/customers/", 100), fetchAllPages("sales/orders/", 100),
+    ]);
+    // POS stores checkout remarks on orders, not on the customer profile.
+    // Fail explicitly if an older API omits the field; never silently export blanks.
+    if (orders.some((o) => !Object.prototype.hasOwnProperty.call(o, "payment_notes"))) {
+      throw new Error("Sales API does not expose payment_notes. Cannot export POS remarks.");
+    }
+    const byId = mappedCustomers(customers);
+    const remarks = orders.filter((o) => str(o.payment_notes).trim() !== "")
+      .sort((a, b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0)
+        || String(b.id).localeCompare(String(a.id), "en", { numeric: true }));
+    // Excel cannot store more than 32,767 characters in a cell.
+    if (remarks.some((o) => str(o.payment_notes).length > 32767)) {
+      throw new Error("A POS remark exceeds Excel's cell limit. Export stopped to avoid losing text.");
+    }
+    const latest = new Map();
+    for (const o of remarks) {
+      const key = str(o.customer);
+      // Join by customer ID only. Voided orders are not used in the summary.
+      if (o.status === "COMPLETED" && byId.has(key) && !latest.has(key)) latest.set(key, o);
+    }
+    const contacts = sheet(book, "Customer Contacts", h.customers, customers.map((c) => {
+      const o = latest.get(str(c.id));
+      return {
+        customer_id: str(c.id), name: str(c.name), phone: str(c.phone), email: str(c.email),
+        address: str(c.address), total_orders: Number(c.total_orders || 0),
+        total_spent: amount(c.total_spent), outstanding: amount(c.outstanding_balance),
+        latest_pos_remark: str(o?.payment_notes), remark_order_id: str(o?.id),
+        remark_date: str(o?.created_at),
+      };
+    }));
+    const history = sheet(book, "POS Remarks", h.customerRemarks, remarks.map((o) => {
+      const c = byId.get(str(o.customer));
+      return {
+        customer_id: str(o.customer), name: str(o.customer_name || c?.name),
+        phone: str(c?.phone), order_id: str(o.id), created_at: str(o.created_at),
+        cashier: str(o.cashier_name || o.cashier), status: str(o.status),
+        due_date: str(o.payment_due_date), remark: str(o.payment_notes),
+      };
+    }));
+    // Keep remarks as literal text, including Burmese and multiline content.
+    for (const [ws, key] of [[contacts, "latest_pos_remark"], [history, "remark"]]) {
+      const col = ws.getColumn(key);
+      col.numFmt = "@";
+      col.alignment = { vertical: "top", wrapText: true };
+      col.eachCell({ includeEmpty: false }, (cell, rowNumber) => {
+        if (rowNumber === 1) return;
+        const text = str(cell.value);
+        const lines = text.split(/\r?\n/).reduce((n, line) => n + Math.max(1, Math.ceil(line.length / 45)), 0);
+        ws.getRow(rowNumber).height = Math.min(409, Math.max(18, lines * 19));
+      });
+    }
     filename = datedName("customer_contacts");
   } else {
     throw new Error(`Unknown report type: ${kind}`);
