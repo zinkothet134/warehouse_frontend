@@ -60,6 +60,7 @@ export default function ReceiptModal({ order, onClose }) {
   const requestId = useRef(null);
   const inFlight = useRef(false);
   const orderId = order?.id;
+  const [includeCustomerBalance, setIncludeCustomerBalance] = useState(false);
   const [accountData, setAccountData] = useState(null);
   const [accountError, setAccountError] = useState(false);
   const [accountRefresh, setAccountRefresh] = useState(0);
@@ -77,6 +78,7 @@ export default function ReceiptModal({ order, onClose }) {
     setJob(null);
     setNativeResult(null);
     setPrintError("");
+    setIncludeCustomerBalance(false);
     requestId.current = null;
   }, [orderId]);
   const safeClose = () => { if (!nativeMode || !inFlight.current) onClose(); };
@@ -87,12 +89,12 @@ export default function ReceiptModal({ order, onClose }) {
     setPrintError("");
     try {
       if (nativeMode || nativePrintMode()) {
-        const result = await printNativeReceipt(orderId, language);
+        const result = await printNativeReceipt(orderId, language, includeCustomerBalance);
         setNativeResult(result);
         return;
       }
       requestId.current ||= crypto.randomUUID();
-      const response = await api.post(`sales/orders/${orderId}/receipt-print/`, {request_id: requestId.current, language});
+      const response = await api.post(`sales/orders/${orderId}/receipt-print/`, {request_id: requestId.current, language, include_customer_balance: includeCustomerBalance});
       setJob(response.data);
     } catch (error) {
       setPrintError(error.response?.data?.detail || "Could not confirm print request. Retry the same request; do not repeat checkout.");
@@ -193,6 +195,14 @@ export default function ReceiptModal({ order, onClose }) {
               <option value="80">{label("80 mm", "၈၀ မီလီမီတာ")}</option>
             </select>
           </label>
+          {order.status === "COMPLETED" && (
+            <label style={{...styles.paperControl, width: "100%", padding: "6px 0"}}>
+              <input type="checkbox" checked={includeCustomerBalance}
+                disabled={busy || !!job || !!nativeResult || !!requestId.current}
+                onChange={event => setIncludeCustomerBalance(event.target.checked)} />
+              {label("Include customer outstanding balance", "ဖောက်သည်၏ အကြွေးစာရင်း ထည့်ရန်")}
+            </label>
+          )}
           <button onClick={thermalPrint} disabled={busy || !!job || !!nativeResult || !is58mm} style={styles.printBtn}>
             <Printer size={16} /> {busy ? label("Sending...", "ပို့နေသည်...") : (nativeMode ? label("iPad direct print", "iPad မှ တိုက်ရိုက်ထုတ်ရန်") : label("Thermal print", "ဘောင်ချာထုတ်ရန်"))}</button>
           {!nativeMode && <button onClick={handlePrint} disabled={order.status === "COMPLETED" && !accountReady} style={styles.printBtn}>{label("Browser print", "ပုံမှန်ထုတ်ရန်")}</button>}
@@ -279,6 +289,14 @@ export default function ReceiptModal({ order, onClose }) {
             <div style={styles.metaRow}>
               <span><T text={"Customer:"} /></span>
               <span style={styles.metaValue}>{order.customer_name || t("Walk-in Customer")}</span>
+            </div>
+            <div style={styles.metaRow}>
+              <span>{label("Phone:", "ဖုန်းနံပါတ်:")}</span>
+              <span style={styles.metaValue}>{order.customer_phone || "—"}</span>
+            </div>
+            <div style={styles.metaRow}>
+              <span>{label("Address:", "လိပ်စာ:")}</span>
+              <span style={styles.metaValue}>{order.customer_address || "—"}</span>
             </div>
             <div style={styles.metaRow}>
               <span><T text={"Payment:"} /></span>
@@ -401,7 +419,7 @@ export default function ReceiptModal({ order, onClose }) {
             </>
           )}
 
-          {order.status === "COMPLETED" && <div style={styles.summarySection}>
+          {includeCustomerBalance && order.status === "COMPLETED" && <div style={styles.summarySection}>
             {!account && <div>{accountError ? label("Account balance unavailable; refresh.", "အကြွေးစာရင်း မရရှိသေးပါ။ ပြန်စစ်ပါ။") : label("Loading account balance…", "အကြွေးစာရင်း ရယူနေသည်…")}</div>}
             {account && account.status !== "unlinked" && <>
               <strong>{label("Customer account (live)", "ဖောက်သည်၏ အကြွေးစာရင်း")}</strong>

@@ -21,14 +21,14 @@ function uuid() {
 }
 let active = false;
 export const VOUCHER_KINDS = ["customer-return", "exchange", "warehouse-dispatch", "customer-dispatch", "supplier-receipt"];
-export function printNativeReceipt(orderId, language) {
-  return printDocument(orderId, language, null);
+export function printNativeReceipt(orderId, language, includeCustomerBalance = false) {
+  return printDocument(orderId, language, null, includeCustomerBalance === true);
 }
 export function printNativeVoucher(kind, recordId, language) {
   if (!VOUCHER_KINDS.includes(kind)) return Promise.resolve(failure("Unsupported voucher type."));
   return printDocument(recordId, language, kind);
 }
-async function printDocument(orderId, language, kind) {
+async function printDocument(orderId, language, kind, includeCustomerBalance = false) {
   if (!nativePrintMode() || window.__CHUE_NATIVE_PRINT_V1__ !== true || typeof window.ReactNativeWebView?.postMessage !== "function") {
     return failure("Open or update the CHUE iPad app and reload. No native print was requested. No cloud job was created.");
   }
@@ -41,7 +41,7 @@ async function printDocument(orderId, language, kind) {
     const requestId = uuid();
     let response;
     try {
-      response = await api.post(kind ? `sales/vouchers/${kind}/${orderId}/native-print/` : `sales/orders/${orderId}/native-receipt/`, {request_id: requestId, language}, {timeout: 45000});
+      response = await api.post(kind ? `sales/vouchers/${kind}/${orderId}/native-print/` : `sales/orders/${orderId}/native-receipt/`, {request_id: requestId, language, ...(!kind ? {include_customer_balance: includeCustomerBalance} : {})}, {timeout: 45000});
     } catch (error) {
       return failure(`Receipt rendering failed${error.response?.status ? ` (HTTP ${error.response.status})` : ""}. No native print was requested.`);
     }
