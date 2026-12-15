@@ -388,6 +388,14 @@ export default function ReceiptModal({ order, onClose }) {
             </div>
           </div>
 
+          {order.debt_payment && Number(order.debt_payment.old_debt_paid) > 0 && <div style={styles.summarySection}>
+            <strong>{label("Checkout payment breakdown", "ယခုလက်ခံငွေ ခွဲဝေစာရင်း")}</strong>
+            {[["Total received at checkout", "ယခု စုစုပေါင်းလက်ခံငွေ", order.debt_payment.received],
+              ["Paid for this sale", "ယခုအရောင်းအတွက် ပေးငွေ", order.debt_payment.sale_paid],
+              ["Paid towards previous debts", "ယခင်အကြွေး ဆပ်ငွေ", order.debt_payment.old_debt_paid]].map(([en,my,value])=><div key={en} style={styles.totalRow}><span>{label(en,my)}</span><strong>{formatMoney(value)}</strong></div>)}
+            {(order.debt_payment.allocations || []).map(row=><div key={row.payment_id} style={styles.summaryRow}><span>#{row.order_id}</span><span>{formatMoney(row.amount)}</span></div>)}
+            <div style={styles.divider}/>
+          </div>}
           {order.payment_status && (
             <>
               <div style={{ ...styles.totalsArea, fontSize: is58mm ? "10px" : "12px" }}>
@@ -398,7 +406,7 @@ export default function ReceiptModal({ order, onClose }) {
                 {order.payment_status !== "UNVERIFIED" && (
                   <>
                     <div style={{ ...styles.totalRow, fontSize: is58mm ? "10px" : "12px" }}>
-                      <span><T text={"Amount Received"} /></span>
+                      <span>{order.debt_payment ? label("Paid for this sale", "ယခုအရောင်းအတွက် ပေးငွေ") : <T text={"Amount Received"} />}</span>
                       <span>{formatMoney(order.amount_paid)}</span>
                     </div>
                     <div style={{ ...styles.totalRow, fontSize: is58mm ? "10px" : "12px" }}>

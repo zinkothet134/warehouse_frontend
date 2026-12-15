@@ -85,6 +85,11 @@ export default function POS() {
   const [paymentMethod, setPaymentMethod] = useState("CASH");
   const [paymentMode, setPaymentMode] = useState("FULL");
   const [amountPaidInput, setAmountPaidInput] = useState("0");
+  const [debtConsent, setDebtConsent] = useState("");
+  const debtPendingKey = "chue_pending_debt_checkout_v1";
+  const [debtPending, setDebtPending] = useState(() => {
+    try { return localStorage.getItem(debtPendingKey) || ""; } catch { return ""; }
+  });
   const [paymentDueDate, setPaymentDueDate] = useState("");
   const [paymentNotes, setPaymentNotes] = useState("");
   const [checkoutError, setCheckoutError] = useState(null);
@@ -413,6 +418,10 @@ export default function POS() {
   const paidMinor =
     paymentMode === "FULL" ? cartTotalMinor : toMinorUnits(amountPaidInput);
   const overpayment = paidMinor !== null && paidMinor > cartTotalMinor;
+  const extraMinor = overpayment ? paidMinor - cartTotalMinor : 0;
+  const debtConsentKey = JSON.stringify([selectedCustomerId, paidMinor, cartTotalMinor, paymentMethod]);
+  const settleDebt = overpayment && !!selectedCustomerId && debtConsent === debtConsentKey;
+  const invalidOverpayment = overpayment && !settleDebt;
   const balanceMinor =
     paidMinor === null ? null : Math.max(cartTotalMinor - paidMinor, 0);
   const paymentStatus =
@@ -425,7 +434,7 @@ export default function POS() {
           : "PARTIALLY PAID";
   const hasNegotiatedPrice = cart.some((item) => item.price_overridden);
   const needsBackendChanges =
-    hasNegotiatedPrice || (balanceMinor !== null && balanceMinor > 0);
+    hasNegotiatedPrice || overpayment || (balanceMinor !== null && balanceMinor > 0);
 
   const changeSaleMode = (nextSaleMode) => {
     if (nextSaleMode === saleMode) return;
@@ -474,6 +483,7 @@ export default function POS() {
   };
 
   const clearCart = () => {
+    setDebtConsent("");
     setSelectedCustomerId(null); setCart([]); setCustomerName(""); setCustomerDetails({ email: "default@gmail.com", phone: "", address: "" });
     setPaymentMethod("CASH"); setPaymentMode("FULL"); setAmountPaidInput("0"); setPaymentDueDate(""); setPaymentNotes("");
     setDraft(null); pendingDraftId.current = null; setUncertainDraft(false); setDraftSavePending(false); setDraftError(""); setCheckoutError(null);
@@ -483,6 +493,7 @@ export default function POS() {
     if (cart.length && !window.confirm(t("Replace the current cart? Unsaved changes will be lost."))) return;
     const x = d.snapshot;
     setCart(x.items.map(i => ({...i, retail_price:Number(i.retail_price), wholesale_price:Number(i.wholesale_price)})));
+    setDebtConsent("");
     setSelectedCustomerId(x.customer_id || null); setSaleMode(x.order_type); setCustomerName(x.customer_name || "");
     setCustomerDetails({email:x.customer_email || "default@gmail.com", phone:x.customer_phone || "", address:x.customer_address || ""});
     setPaymentMethod(x.payment_method); setPaymentMode(x.payment_mode); setAmountPaidInput(x.amount_paid_input || "0");
@@ -491,7 +502,7 @@ export default function POS() {
     setDraftsOpen(false); setDraftError(""); setCheckoutError(null);
   };
   const saveDraft = async () => {
-    if (operationGate.current || !cart.length || uncertainDraft) return;
+    if (operationGate.current || !cart.length || uncertainDraft || debtPending) return;
     setDraftError("");
     if (hasInvalidCartPrice || cart.some(i=>!Number.isInteger(Number(i.quantity))||Number(i.quantity)<1)) {setDraftError(t("Enter valid cart quantities and prices before saving."));return;}
     if (!window.crypto?.randomUUID) {setDraftError(t("A secure browser is required to save drafts."));return;}
@@ -510,7 +521,7 @@ export default function POS() {
   };
 
   const handleCheckout = async () => {
-    if (cart.length === 0 || isCheckingOut || operationGate.current || draftSavePending) return;
+    if (cart.length === 0 || isCheckingOut || operationGate.current || draftSavePending || debtPending) return;
     setCheckoutError(null);
 
     if (hasNegotiatedPrice && !canOverrideUnitPrice) {
@@ -525,8 +536,8 @@ export default function POS() {
       setCheckoutError("Every cart item must have a whole-number quantity of at least one.");
       return;
     }
-    if (paidMinor === null || overpayment) {
-      setCheckoutError("Enter a valid amount paid between zero and the order total.");
+    if (paidMinor === null || invalidOverpayment) {
+      setCheckoutError("Enter a valid payment or select an existing customer and confirm the extra payment to old debts.");
       return;
     }
     if (balanceMinor > 0 && !customerName.trim()) {
@@ -544,6 +555,24 @@ export default function POS() {
       return;
     }
 
+    // Persist an unresolved reference before sending a debt checkout. A lost
+    // response must never silently create a second sale or debt payment.
+    let debtReference = null;
+    if (settleDebt) {
+      try {
+        if (localStorage.getItem(debtPendingKey)) {
+          setDebtPending(localStorage.getItem(debtPendingKey));
+          setCheckoutError("Previous debt checkout unresolved. Check Order History first.");
+          return;
+        }
+        debtReference = window.crypto.randomUUID();
+        localStorage.setItem(debtPendingKey, debtReference);
+        setDebtPending(debtReference);
+      } catch {
+        setCheckoutError("Debt checkout requires a secure browser and available local storage.");
+        return;
+      }
+    }
     operationGate.current=true;
     setIsCheckingOut(true);
     try {
@@ -566,12 +595,20 @@ export default function POS() {
       // explicitly accept and persist these values with server-side validation.
       if (BACKEND_SUPPORTS_CREDIT_AND_PRICE_OVERRIDES) {
         payload.amount_paid = (paidMinor / 100).toFixed(2);
+        if (settleDebt) {
+          payload.apply_excess_to_debt = true;
+          payload.debt_checkout_reference = debtReference;
+        }
         payload.payment_due_date = balanceMinor > 0 ? paymentDueDate || null : null;
         payload.payment_notes = paymentNotes.trim();
       }
 
       const response = draft ? await api.post(`sales/cart-drafts/${draft.id}/checkout/`, {revision:draft.revision,checkout:payload}) : await api.post("sales/orders/", payload);
       const savedOrderId = response.data?.id;
+      if (debtReference && savedOrderId != null) {
+        try { localStorage.removeItem(debtPendingKey); setDebtPending(""); } catch { /* keep warning until manually verified */ }
+      }
+      setDebtConsent("");
 
       // A confirmed POST is the only point at which a receipt becomes available.
       // Missing receipt data is NOT a checkout failure and must not cause a
@@ -595,6 +632,14 @@ export default function POS() {
       setPaymentDueDate("");
       setPaymentNotes("");
     } catch (err) {
+      // Clear only on known validation/permission rejection. Network and
+      // ambiguous responses require checking the actual order/payment history.
+      if (debtReference && [400, 401, 403, 404, 422].includes(err.response?.status)) {
+        const msg = JSON.stringify(err.response?.data || {});
+        if (!msg.includes("already been used") && !msg.includes("already checked out")) {
+          try { localStorage.removeItem(debtPendingKey); setDebtPending(""); } catch { /* keep warning */ }
+        }
+      }
       if (draft && (!err.response || err.response.status>=500 || err.response.data?.completed_order)) setUncertainDraft(true);
       const responseData = err.response?.data;
       const backendError =
@@ -604,9 +649,9 @@ export default function POS() {
             ? responseData.message
             : Array.isArray(responseData?.non_field_errors)
               ? responseData.non_field_errors.join(" ")
-              : "Checkout failed. Review the server response.";
+              : responseData?.amount_paid || responseData?.customer ? String(responseData.amount_paid || responseData.customer) : "Checkout failed. Review the server response.";
       setCheckoutError(backendError);
-      showToast("Checkout failed. Please try again.", "error");
+      showToast(debtReference ? "Checkout not confirmed. Check the error and Order History before retrying." : "Checkout failed. Please try again.", "error");
     } finally {
       operationGate.current=false;
       setIsCheckingOut(false);
@@ -961,9 +1006,20 @@ export default function POS() {
                 style={styles.moneyInput}
               />
             </div>
-            {(paidMinor === null || overpayment) && paymentMode === "CUSTOM" && (
-              <span style={styles.fieldError}><T text={"Enter an amount from 0 to the total (max 2 decimal places)."} /></span>
+            {paidMinor === null && paymentMode === "CUSTOM" && (
+              <span style={styles.fieldError}>{t("Enter a valid amount (max 2 decimal places).")}</span>
             )}
+            {overpayment && <div style={{...styles.helpText, padding:8}}>
+              <div>ယခုအရောင်းအတွက် / This sale: {formatPrice(cartTotalMinor / 100)} MMK</div>
+              <div>အရင်အကြွေးဆပ်ငွေ / Extra for old debts: {formatPrice(extraMinor / 100)} MMK</div>
+              {!selectedCustomerId ? <div role="alert">ရှိပြီးသားဖောက်သည် ရွေးပါ / Select an existing customer account.</div> :
+                <label style={styles.checkboxLabel}>
+                  <input type="checkbox" checked={settleDebt} disabled={isCheckingOut || !!debtPending}
+                    onChange={e=>setDebtConsent(e.target.checked ? debtConsentKey : "")} />
+                  ပိုငွေကို ယခင်အကြွေးထဲ ဆပ်ရန် / Apply extra to previous debts
+                </label>}
+              <small>အကြွေးဟောင်းဆုံးမှ စဆပ်မည်။ အတည်ပြုနိုင်သော အကြွေးထက် ပိုမဆပ်နိုင်ပါ။ / Oldest verified debts first; extra cannot exceed verified debt.</small>
+            </div>}
             <div style={styles.paymentSummaryRow}>
               <span><T text={"Remaining balance"} /></span>
               <strong style={{color: balanceMinor > 0 ? "#b91c1c" : "#166534"}}>
@@ -996,18 +1052,26 @@ export default function POS() {
             <div style={styles.previewNotice} role="status">
               <T text={"Preview only: negotiated prices and unpaid/partially paid orders cannot be saved until the Django sales API is updated."} /></div>
           )}
+          {debtPending && !isCheckingOut && <div role="alert" style={styles.error}>
+            အကြွေးဆပ်ငွေပါသော အရောင်းအခြေအနေကို Order History နှင့် Payment History တွင် အရင်စစ်ပါ။ ထပ်မံ Checkout မလုပ်ပါနှင့်။ / Verify the unresolved sale and payments before clearing this warning.
+            <button type="button" disabled={isCheckingOut} onClick={()=>{
+              if (window.confirm("Have you verified the previous checkout and debt payments in Order History? Clearing this warning does not cancel or undo any payment.")) {
+                localStorage.removeItem(debtPendingKey); setDebtPending(""); setDebtConsent("");
+              }
+            }}>စာရင်းစစ်ပြီး / Clear warning</button>
+          </div>}
           {checkoutError && <div style={styles.error} role="alert">{checkoutError}</div>}
 
           <button
             type="button"
             disabled={cart.length === 0 || isCheckingOut || draftBusy || draftSavePending ||
-              hasInvalidCartPrice || paidMinor === null || overpayment ||
+              hasInvalidCartPrice || paidMinor === null || invalidOverpayment || !!debtPending ||
               (needsBackendChanges && !BACKEND_SUPPORTS_CREDIT_AND_PRICE_OVERRIDES)}
             onClick={handleCheckout}
             style={{
               ...styles.checkoutBtn,
               opacity: cart.length === 0 || isCheckingOut ||
-                hasInvalidCartPrice || paidMinor === null || overpayment ||
+                hasInvalidCartPrice || paidMinor === null || invalidOverpayment || !!debtPending ||
                 (needsBackendChanges && !BACKEND_SUPPORTS_CREDIT_AND_PRICE_OVERRIDES) ? 0.6 : 1,
             }}
           >
