@@ -1,7 +1,7 @@
 import { T, useLanguage } from "../../i18n/LanguageContext";
 import React, { useEffect, useState, useRef } from "react";
 import api from "../../libs/api";
-import { nativePrintMode, printNativeReceipt } from "../../libs/nativePrint";
+import { nativePrintMode, printNativeReceipt, nativeWidthSupported } from "../../libs/nativePrint";
 import { createPortal } from "react-dom";
 import { X, Printer, Receipt } from "lucide-react";
 
@@ -89,7 +89,7 @@ export default function ReceiptModal({ order, onClose }) {
     setPrintError("");
     try {
       if (nativeMode || nativePrintMode()) {
-        const result = await printNativeReceipt(orderId, language, includeCustomerBalance);
+        const result = await printNativeReceipt(orderId, language, includeCustomerBalance, paperSize);
         setNativeResult(result);
         return;
       }
@@ -203,7 +203,7 @@ export default function ReceiptModal({ order, onClose }) {
               {label("Include customer outstanding balance", "ဖောက်သည်၏ အကြွေးစာရင်း ထည့်ရန်")}
             </label>
           )}
-          <button onClick={thermalPrint} disabled={busy || !!job || !!nativeResult || !is58mm} style={styles.printBtn}>
+          <button onClick={thermalPrint} disabled={busy || !!job || !!nativeResult || (nativeMode && !nativeWidthSupported(paperSize))} style={styles.printBtn}>
             <Printer size={16} /> {busy ? label("Sending...", "ပို့နေသည်...") : (nativeMode ? label("iPad direct print", "iPad မှ တိုက်ရိုက်ထုတ်ရန်") : label("Thermal print", "ဘောင်ချာထုတ်ရန်"))}</button>
           {!nativeMode && <button onClick={handlePrint} disabled={order.status === "COMPLETED" && !accountReady} style={styles.printBtn}>{label("Browser print", "ပုံမှန်ထုတ်ရန်")}</button>}
           {nativeMode && <small style={{width: "100%"}}>{nativeMode === "local" ? "LOCAL PILOT" : "ADMIN PRODUCTION PILOT"} — {label("No cloud job will be created.", "Cloud Job မဖန်တီးပါ။")}</small>}
@@ -224,7 +224,8 @@ export default function ReceiptModal({ order, onClose }) {
           </div>}
           {order.status === "COMPLETED" && <button type="button" disabled={busy} onClick={() => setAccountRefresh(v => v + 1)}>{label("Refresh balance", "ကျန်ငွေ ပြန်စစ်ရန်")}</button>}
           {printError && <div role="alert" style={{color: "#b91c1c", width: "100%"}}>{printError}</div>}
-          {!is58mm && <small>{label("Thermal agent currently supports 58 mm only.", "လက်ရှိတွင် ၅၈ မီလီမီတာ စာရွက်သာ အသုံးပြုနိုင်ပါသည်။")}</small>}
+          {!is58mm && nativeMode && !nativeWidthSupported(paperSize) && <small>{label("Update the iPad app for 80 mm native printing.", "၈၀ မီလီမီတာ ထုတ်ရန် iPad App ကို အပ်ဒိတ်လုပ်ပါ။")}</small>}
+          {!nativeMode && <small>{label("Cloud thermal width is set on the Mac print agent.", "Cloud ဘောင်ချာအကျယ်ကို Mac Print Agent တွင် သတ်မှတ်ပါ။")}</small>}
           <button onClick={safeClose} disabled={nativeMode && busy} style={styles.closeBtn}>
             <X size={20} color="#64748b" />
           </button>
