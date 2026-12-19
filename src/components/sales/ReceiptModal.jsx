@@ -318,19 +318,22 @@ export default function ReceiptModal({ order, onClose }) {
           <div style={styles.divider} className="receipt-divider" />
 
           {/* Items Table */}
-          <table style={{ ...styles.itemsTable, fontSize: is58mm ? "10px" : "12px" }}>
-            <thead>
-              <tr>
-                <th style={{ ...styles.th, width: "50%", textAlign: "left" }}><T text={"Item"} /></th>
-                <th style={{ ...styles.th, width: "13%", textAlign: "center" }}><T text={"Qty"} /></th>
-                <th style={{ ...styles.th, width: "37%", textAlign: "right" }}><T text={"Total"} /> ({label("MMK", "ကျပ်")})</th>
-              </tr>
-            </thead>
+          {/* CHUE_RECEIPT_COLUMNS_V1 */}
+          <div style={{ textAlign: "right", fontSize: is58mm ? "9px" : "10px", marginBottom: "3px" }}>{label("Amounts in MMK", "ငွေပမာဏ (ကျပ်)")}</div>
+          <table className="receipt-items-v2" style={{ ...styles.itemsTable, width: "100%", tableLayout: "fixed", borderCollapse: "collapse", fontSize: is58mm ? "10px" : "12px", fontVariantNumeric: "tabular-nums" }}>
+            <thead><tr>
+            <th style={{ ...styles.th, width: "8%", textAlign: "center", padding: "3px 1px", verticalAlign: "top", overflowWrap: "anywhere", fontSize: is58mm ? "9px" : "11px", borderBottom: "1px solid #777", boxSizing: "border-box" }}>{label("No.", "စဉ်")}</th>
+            <th style={{ ...styles.th, width: "31%", textAlign: "left", padding: "3px 1px", verticalAlign: "top", overflowWrap: "anywhere", fontSize: is58mm ? "9px" : "11px", borderBottom: "1px solid #777", boxSizing: "border-box" }}>{label("Item", "ပစ္စည်း")}</th>
+            <th style={{ ...styles.th, width: "10%", textAlign: "center", padding: "3px 1px", verticalAlign: "top", overflowWrap: "anywhere", fontSize: is58mm ? "9px" : "11px", borderBottom: "1px solid #777", boxSizing: "border-box" }}>{label("Qty", "ခုရေ")}</th>
+            <th style={{ ...styles.th, width: "22%", textAlign: "right", padding: "3px 1px", verticalAlign: "top", overflowWrap: "anywhere", fontSize: is58mm ? "9px" : "11px", borderBottom: "1px solid #777", boxSizing: "border-box" }}>{label("Rate", "နှုန်း")}</th>
+            <th style={{ ...styles.th, width: "29%", textAlign: "right", padding: "3px 1px", verticalAlign: "top", overflowWrap: "anywhere", fontSize: is58mm ? "9px" : "11px", borderBottom: "1px solid #777", boxSizing: "border-box" }}>{label("Total", "စုစုပေါင်း")}</th>
+            </tr></thead>
             <tbody>
               {order.items && order.items.length > 0 ? (
                 order.items.map((item, index) => (
                   <tr key={index}>
-                    <td style={styles.td}>
+                    <td style={{ ...styles.td, textAlign: "center", padding: "3px 1px", verticalAlign: "top", overflowWrap: "anywhere" }}>{index + 1}</td>
+                    <td style={{...styles.td, padding: "3px 1px", verticalAlign: "top", overflowWrap: "anywhere"}}>
                       {/* 1. Show the real Product Name */}
                       <div style={styles.itemName}>
                         {item.product_name || label("Unknown Product", "အမည်မသိပစ္စည်း")}
@@ -347,15 +350,14 @@ export default function ReceiptModal({ order, onClose }) {
                         {/* <T text={"SKU:"} />{item.sku || "N/A"} */}
                       </div>
 
-                      {/* 3. Show the individual price */}
-                      <div style={{ ...styles.itemPrice, fontSize: is58mm ? "9px" : "10px" }}>
-                        @ {formatAmount(item.price_at_sale)}
-                      </div>
+
+
                     </td>
-                    <td style={{ ...styles.td, textAlign: "center" }}>
+                    <td style={{ ...styles.td, textAlign: "center", padding: "3px 1px", verticalAlign: "top", overflowWrap: "anywhere" }}>
                       {item.quantity}
                     </td>
-                    <td style={{ ...styles.td, textAlign: "right" }}>
+                    <td style={{ ...styles.td, textAlign: "right", padding: "3px 1px", verticalAlign: "top", overflowWrap: "anywhere" }}>{formatAmount(item.price_at_sale)}</td>
+                    <td style={{ ...styles.td, textAlign: "right", padding: "3px 1px", verticalAlign: "top", overflowWrap: "anywhere" }}>
                       {formatAmount(Number(item.quantity) * Number(item.price_at_sale))}
                     </td>
                   </tr>
@@ -363,7 +365,7 @@ export default function ReceiptModal({ order, onClose }) {
               ) : (
                 <tr>
                   <td
-                    colSpan="3"
+                    colSpan={5}
                     style={{
                       ...styles.td,
                       textAlign: "center",
