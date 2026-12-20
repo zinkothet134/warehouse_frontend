@@ -1,3 +1,4 @@
+import { useBusinessBranding } from "../../libs/businessBranding";
 import { useT } from "../../i18n/LanguageContext";
 // src/components/common/Sidebar.jsx
 import { useState, useEffect } from "react";
@@ -57,6 +58,7 @@ const navConfig = [
 ];
 
 export default function Sidebar() {
+  const { business } = useBusinessBranding(); // CHUE_BUSINESS_BRANDING_V1
   const t = useT();
   const location = useLocation();
   const navigate = useNavigate();
@@ -110,7 +112,8 @@ export default function Sidebar() {
       </button>
 
       {/* Sidebar Header */}
-      <div className="sidebar-header">
+      <div className="sidebar-header" style={{flexWrap: "wrap"}}>
+        {!isCollapsed && business && <div title={business.name} style={{fontSize: "0.9rem", fontWeight: 700, overflowWrap: "anywhere", width: "100%", marginBottom: 6}}>{business.name}</div>}
         <div className="avatar">
           {t(user.username ? user.username.charAt(0).toUpperCase() : "S")}
         </div>

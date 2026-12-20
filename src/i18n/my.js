@@ -785,3 +785,15 @@ Object.assign(my, {
   "Size": "ဆိုက်",
   "Print Labels": "QR စတစ်ကာထုတ်ရန်"
 });
+
+// CHUE_AUTH_UI_V1
+Object.assign(my, {
+  "Contact your business administrator for a new account or password reset.": "အကောင့်အသစ်ဖွင့်ရန် သို့မဟုတ် စကားဝှက်ပြန်သတ်မှတ်ရန် သင့်ဆိုင်၏ စီမံခန့်ခွဲသူကို ဆက်သွယ်ပါ။",
+  "Unable to connect to the server. Check your connection and try again.": "ဆာဗာနှင့် ချိတ်ဆက်၍ မရပါ။ အင်တာနက်ချိတ်ဆက်မှုကို စစ်ဆေးပြီး ပြန်လည်ကြိုးစားပါ။",
+  "Invalid username or password.": "အသုံးပြုသူအမည် သို့မဟုတ် စကားဝှက် မှားယွင်းနေပါသည်။",
+  "Access denied. Contact your business administrator.": "ဝင်ရောက်ခွင့် မရှိပါ။ သင့်ဆိုင်၏ စီမံခန့်ခွဲသူကို ဆက်သွယ်ပါ။",
+  "Too many attempts. Please try again later.": "အကြိမ်များစွာ ကြိုးစားထားပါသည်။ ခဏစောင့်ပြီး ပြန်လည်ကြိုးစားပါ။",
+  "Unable to sign in. Please try again later.": "အကောင့်ဝင်၍ မရသေးပါ။ ခဏစောင့်ပြီး ပြန်လည်ကြိုးစားပါ။",
+  "Only business administrators can view or manage staff accounts.": "ဆိုင်၏ စီမံခန့်ခွဲသူများသာ ဝန်ထမ်းအကောင့်စာရင်းကို ကြည့်ရှု၍ စီမံနိုင်ပါသည်။",
+  "Unable to verify your account access. Please try again.": "သင့်အကောင့်၏ ဝင်ရောက်ခွင့်ကို အတည်မပြုနိုင်ပါ။ ပြန်လည်ကြိုးစားပါ။"
+});

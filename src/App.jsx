@@ -8,10 +8,7 @@ import {
 } from "react-router-dom";
 import Login from "./components/Auth/Login"; // Make sure the export/import matches your actual file
 // We will import these once you create them:
-import Register from "./components/Auth/Register";
 // import PasswordResetRequest from './components/Auth/PasswordResetRequest';
-import PasswordResetRequest from "./components/Auth/PasswordResetRequest"; // 👈 Import
-import PasswordResetConfirm from "./components/Auth/PasswordResetConfirm"; // 👈 Import
 import ProtectedRoute from "./components/common/ProtectedRoute";
 import Dashboard from "./pages/Dashboard";
 import Products from "./pages/Products";
@@ -60,9 +57,10 @@ function App() {
             1. PUBLIC ROUTES (No Sidebar)
             ========================================= */}
         <Route path="/login" element={<Login />} />
-        <Route path="/register" element={<Register />} />
-        <Route path="/forgot-password" element={<PasswordResetRequest />} />
-        <Route path="/reset-password" element={<PasswordResetConfirm />} />
+        {/* CHUE_AUTH_UI_V1: accounts are managed by business admins. */}
+        <Route path="/register" element={<Navigate to="/login" replace />} />
+        <Route path="/forgot-password" element={<Navigate to="/login" replace />} />
+        <Route path="/reset-password" element={<Navigate to="/login" replace />} />
 
         {/* =========================================
             2. PROTECTED ROUTES (Sidebar Layout)

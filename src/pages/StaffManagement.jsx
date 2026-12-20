@@ -1,6 +1,5 @@
 import { T, useT } from "../i18n/LanguageContext";
 import React, { useEffect, useState } from "react";
-import { jwtDecode } from "jwt-decode";
 import api from "../libs/api";
 import {
   ShieldAlert,
@@ -73,19 +72,27 @@ export default function StaffManagement() {
     checkAccessAndFetchData();
   }, []);
 
+  // CHUE_AUTH_UI_V1: server is authoritative for the current role.
   const checkAccessAndFetchData = async () => {
-    const token = localStorage.getItem("access");
-
-    if (token) {
-      try {
-        const decoded = jwtDecode(token);
-        setIsAdmin(decoded.role === "ADMIN");
-      } catch {
-        setIsAdmin(false);
+    setLoading(true);
+    setError("");
+    setIsAdmin(false);
+    setStaffList([]);
+    try {
+      const { data } = await api.get("accounts/me/");
+      if (data?.role !== "ADMIN") {
+        setError("Only business administrators can view or manage staff accounts.");
+        setLoading(false);
+        return;
       }
+      setIsAdmin(true);
+      await fetchStaff();
+    } catch (err) {
+      setError(err.response?.status === 403
+        ? "Only business administrators can view or manage staff accounts."
+        : "Unable to verify your account access. Please try again.");
+      setLoading(false);
     }
-
-    fetchStaff();
   };
 
   const fetchStaff = async () => {
@@ -286,10 +293,10 @@ export default function StaffManagement() {
       </header>
 
       {error && !isModalOpen && !isDeleteModalOpen && (
-        <div style={styles.errorAlert}>{error}</div>
+        <div style={styles.errorAlert}>{t(error)}</div>
       )}
 
-      {!isAdmin && (
+      {!loading && !isAdmin && !error && (
         <div
           style={{
             ...styles.readOnlyBanner,
@@ -299,13 +306,13 @@ export default function StaffManagement() {
           <ShieldAlert size={20} color="#b45309" style={{ flexShrink: 0 }} />
 
           <p style={{ margin: 0 }}>
-            <T text={"You have"} /><strong><T text={"Read-Only"} /></strong> <T text={"access. Only administrators can\n            add, edit, or deactivate staff accounts."} /></p>
+            <T text={"Only business administrators can view or manage staff accounts."} /></p>
         </div>
       )}
 
       {loading ? (
         <div style={styles.emptyState}><T text={"Loading staff directory..."} /></div>
-      ) : staffList.length === 0 ? (
+      ) : !isAdmin ? null : staffList.length === 0 ? (
         <div style={styles.emptyState}>
           <T text={"No staff accounts are available yet."} /></div>
       ) : isMobile ? (
@@ -460,7 +467,7 @@ export default function StaffManagement() {
               </button>
             </div>
 
-            {error && <div style={styles.errorAlert}>{error}</div>}
+            {error && <div style={styles.errorAlert}>{t(error)}</div>}
 
             <form onSubmit={handleSubmit} style={styles.form}>
               <div

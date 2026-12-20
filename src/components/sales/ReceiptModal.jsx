@@ -1,3 +1,4 @@
+import { useBusinessBranding } from "../../libs/businessBranding";
 import { T, useLanguage } from "../../i18n/LanguageContext";
 import React, { useEffect, useState, useRef } from "react";
 import api from "../../libs/api";
@@ -6,8 +7,6 @@ import { createPortal } from "react-dom";
 import { X, Printer, Receipt } from "lucide-react";
 
 // Fixed printed name for this business, independent of UI language.
-const SHOP_NAME = "ကိုသက်+မခိုင်";
-const SHOP_DESCRIPTION = "ဖိနပ်လက်ကားဆိုင်";
 const PAPER_STORAGE_KEY = "footwear_pos_receipt_paper_mm";
 const CURRENCY_LABEL = "MMK";
 
@@ -19,6 +18,7 @@ const formatAmount = (value) =>
 const formatMoney = (value) => `${formatAmount(value)} ${CURRENCY_LABEL}`;
 
 export default function ReceiptModal({ order, onClose }) {
+  const { business, brandingError } = useBusinessBranding(); // CHUE_BUSINESS_BRANDING_V1
   const { t, language } = useLanguage();
   const mm = language === "my";
   const nativeMode = nativePrintMode();
@@ -115,6 +115,7 @@ export default function ReceiptModal({ order, onClose }) {
 
   // Trigger browser print
   const handlePrint = () => {
+    if (!business) return;
     if (order.status === "COMPLETED" && !accountReady) return;
     window.print();
   };
@@ -205,7 +206,7 @@ export default function ReceiptModal({ order, onClose }) {
           )}
           <button onClick={thermalPrint} disabled={busy || !!job || !!nativeResult || (nativeMode && !nativeWidthSupported(paperSize))} style={styles.printBtn}>
             <Printer size={16} /> {busy ? label("Sending...", "ပို့နေသည်...") : (nativeMode ? label("iPad direct print", "iPad မှ တိုက်ရိုက်ထုတ်ရန်") : label("Thermal print", "ဘောင်ချာထုတ်ရန်"))}</button>
-          {!nativeMode && <button onClick={handlePrint} disabled={order.status === "COMPLETED" && !accountReady} style={styles.printBtn}>{label("Browser print", "ပုံမှန်ထုတ်ရန်")}</button>}
+          {!nativeMode && <button onClick={handlePrint} disabled={!business || (order.status === "COMPLETED" && !accountReady)} style={styles.printBtn}>{label("Browser print", "ပုံမှန်ထုတ်ရန်")}</button>}
           {nativeMode && <small style={{width: "100%"}}>{nativeMode === "local" ? "LOCAL PILOT" : "ADMIN PRODUCTION PILOT"} — {label("No cloud job will be created.", "Cloud Job မဖန်တီးပါ။")}</small>}
           {nativeResult && <div role="status" style={{width: "100%", color: nativeResult.status === "SENT" ? "#166534" : "#92400e"}}>
             {mm ? (states[nativeResult.status] || nativeResult.status) : nativeResult.status}: {nativeResult.message}
@@ -253,25 +254,21 @@ export default function ReceiptModal({ order, onClose }) {
               }}
               lang="my"
             >
-              ကိုသက်+မခိုင်
+              {business?.name || (brandingError ? label("Business information unavailable", "ဆိုင်အချက်အလက် မရနိုင်ပါ") : label("Loading business…", "ဆိုင်အချက်အလက် ရယူနေသည်…"))}
             </h2>
 
             <p
               style={styles.storeDescription}
               lang="my"
             >
-              ဖိနပ်လက်ကားဆိုင်
+              {business?.description}
             </p>
 
             {/* Shop Address */}
             <p style={styles.storeDetails}>
-              {label("Pyigyidagon Tsp, 53 Street, 128X129 Street", "ပြည်ကြီးတံခွန်မြို့နယ်၊ ၅၃ လမ်း၊ ၁၂၈ နှင့် ၁၂၉ လမ်းကြား")}
+              {mm ? business?.address_my : business?.address}
             </p>
-
-            <p style={styles.storeDetails}>
-              {label("MDY, MMR", "မန္တလေး၊ မြန်မာ")}
-            </p>
-            <p style={styles.storeDetails}>Viber: 09459839351 / 09256412616
+            <p style={styles.storeDetails}>{business?.contact}
             </p>
           </div>
 
@@ -444,7 +441,7 @@ export default function ReceiptModal({ order, onClose }) {
           </div>}
           {/* Footer */}
           <div style={styles.footer}>
-            <p><T text={"Thank you for shopping with us!"} /></p>
+            <p>{mm ? business?.footer_my : business?.footer}</p>
             <p style={styles.receiptReference}>
               {t("Order #:")} {String(order.id).padStart(6, "0")}
             </p>

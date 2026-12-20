@@ -1,20 +1,16 @@
+import { useBusinessBranding } from "../../libs/businessBranding";
 import { T, useT } from "../../i18n/LanguageContext";
 import React, { useState } from "react";
-import { jwtDecode } from "jwt-decode";
 import api from "../../libs/api";
-import { Link, useNavigate } from "react-router-dom";
-
 export default function Login() {
+  const { business } = useBusinessBranding(); // CHUE_BUSINESS_BRANDING_V1
   const t = useT();
-  const navigate = useNavigate();
-
   const [credentials, setCredentials] = useState({
     username: "",
     password: "",
   });
 
   const [error, setError] = useState(null);
-  const [failedAttempts, setFailedAttempts] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
@@ -33,23 +29,25 @@ export default function Login() {
       localStorage.setItem("access", response.data.access);
       localStorage.setItem("refresh", response.data.refresh);
 
-      const decodedToken = jwtDecode(response.data.access);
-      console.log(
-        "Logged in as:",
-        decodedToken.username,
-        "Role:",
-        decodedToken.role,
-      );
 
-      setFailedAttempts(0);
 
       // Using window.location.href ensures a full hard-reload so any
       // global state or API interceptors pick up the new token immediately.
       window.location.href = "/dashboard";
     } catch (err) {
-      setError("Invalid username or password.");
-      setFailedAttempts((prev) => prev + 1);
-      console.error(err);
+      // CHUE_AUTH_UI_V1: Do not log Axios errors containing credentials.
+      const status = err.response?.status;
+      if (!err.response) {
+        setError("Unable to connect to the server. Check your connection and try again.");
+      } else if (status === 400 || status === 401) {
+        setError("Invalid username or password.");
+      } else if (status === 403) {
+        setError("Access denied. Contact your business administrator.");
+      } else if (status === 429) {
+        setError("Too many attempts. Please try again later.");
+      } else {
+        setError("Unable to sign in. Please try again later.");
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -61,9 +59,9 @@ export default function Login() {
         {/* Branding / Header Section */}
         <div style={styles.header}>
           <div style={styles.logoCircle}>
-            <span style={styles.logoIcon}>📦</span>
+            {business?.logo_url ? <img src={business.logo_url} alt="" referrerPolicy="no-referrer" style={{width: "100%", height: "100%", objectFit: "contain", borderRadius: "50%"}} /> : <span style={styles.logoIcon}>📦</span>}
           </div>
-          <h2 style={styles.title}><T text={"System Login"} /></h2>
+          <h2 style={styles.title}>{business?.name || t("System Login")}</h2>
           <p style={styles.subtitle}>
             <T text={"Enter your credentials to access the portal"} /></p>
         </div>
@@ -71,7 +69,7 @@ export default function Login() {
         {/* Error Banner */}
         {error && (
           <div style={styles.errorBanner}>
-            <span style={{ marginRight: "8px" }}>⚠️</span> {error}
+            <span style={{ marginRight: "8px" }}>⚠️</span> {t(error)}
           </div>
         )}
 
@@ -127,20 +125,9 @@ export default function Login() {
           </button>
         </form>
 
-        {/* Recovery Help */}
-        {failedAttempts > 1 && (
-          <div style={styles.recoveryBox}>
-            <p style={styles.recoveryText}><T text={"Having trouble logging in?"} /></p>
-            <Link to="/forgot-password" style={styles.recoveryLink}>
-              <T text={"Click here to reset your password"} /></Link>
-          </div>
-        )}
-
-        {/* Footer Link */}
+        {/* Account assistance */}
         <p style={styles.footerText}>
-          <T text={"Don't have an account?"} />{" "}
-          <Link to="/register" style={styles.footerLink}>
-            <T text={"Register Staff"} /></Link>
+          <T text={"Contact your business administrator for a new account or password reset."} />
         </p>
       </div>
     </div>
