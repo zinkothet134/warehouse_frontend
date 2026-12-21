@@ -1,5 +1,5 @@
 import { useBusinessBranding } from "../../libs/businessBranding";
-import { useT } from "../../i18n/LanguageContext";
+import { useLanguage } from "../../i18n/LanguageContext";
 // src/components/common/Sidebar.jsx
 import { useState, useEffect } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
@@ -52,6 +52,7 @@ const navConfig = [
     items: [
       { name: "Returns & Exchanges", path: "/returns", icon: "🔄" },
       { name: "Staff Management", path: "/staff", icon: "🛡️" },
+      { name: "Viber Publishing", path: "/viber", icon: "💬" },
       { name: "Settings", path: "/settings", icon: "⚙️" },
     ],
   },
@@ -59,7 +60,8 @@ const navConfig = [
 
 export default function Sidebar() {
   const { business } = useBusinessBranding(); // CHUE_BUSINESS_BRANDING_V1
-  const t = useT();
+  const { t, language } = useLanguage();
+  const navLabel = name => name === "Viber Publishing" && language === "my" ? "Viber ကြော်ငြာတင်ရန်" : t(name);
   const location = useLocation();
   const navigate = useNavigate();
   const [isCollapsed, setIsCollapsed] = useState(() => window.matchMedia("(max-width: 1280px)").matches);
@@ -140,13 +142,13 @@ export default function Sidebar() {
                   key={idx}
                   to={item.path}
                   className={`nav-link ${isActive ? "active" : ""}`}
-                  aria-label={t(item.name)} title={t(item.name)}
+                  aria-label={navLabel(item.name)} title={navLabel(item.name)}
                   aria-current={isActive ? "page" : undefined}
                   onClick={() => { if (window.matchMedia("(max-width: 1280px)").matches) setIsCollapsed(true); }}
                 >
                   <span className="nav-icon">{item.icon}</span>
                   {!isCollapsed && (
-                    <span className="nav-text">{t(item.name)}</span>
+                    <span className="nav-text">{navLabel(item.name)}</span>
                   )}
                 </Link>
               );

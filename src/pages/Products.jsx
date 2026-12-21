@@ -2,6 +2,7 @@ import { T, useT, useLanguage } from "../i18n/LanguageContext";
 import React, { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import api from "../libs/api";
+import { jwtDecode } from "jwt-decode";
 import {
   Search,
   X,
@@ -10,6 +11,7 @@ import {
   ChevronDown,
   ChevronUp,
   Layers,
+  MessageCircle,
 } from "lucide-react";
 import ActionButtons from "../components/common/ActionButtons";
 import DeleteConfirmModal from "../components/common/DeleteConfirmModal";
@@ -20,6 +22,8 @@ export default function Products() {
   const { language } = useLanguage();
   const label = (en, mm) => language === "my" ? mm : en;
   const navigate = useNavigate();
+  let canPublishViber = false;
+  try { canPublishViber = jwtDecode(localStorage.getItem("access") || "").role === "ADMIN"; } catch { /* Non-admin or invalid session. */ }
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -329,6 +333,7 @@ export default function Products() {
                             onEdit={() => handleEditProduct(product.id)}
                             onDelete={() => confirmDeleteProduct(product)}
                           />
+                          {canPublishViber && <button type="button" style={{...styles.expandBtn, color:"#6650d8"}} title={label("Publish to Viber", "Viber တွင်တင်ရန်")} aria-label={label("Publish to Viber", "Viber တွင်တင်ရန်")} onClick={e=>{e.stopPropagation();navigate(`/viber?product=${product.id}`);}}><MessageCircle size={20}/></button>}
                           <button style={styles.expandBtn}>
                             {expandedRowId === product.id ? (
                               <ChevronUp size={20} />
