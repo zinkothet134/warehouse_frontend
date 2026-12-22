@@ -1,5 +1,5 @@
 import { T, useLanguage } from "../i18n/LanguageContext";
-import React, { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import api from "../libs/api";
 import { jwtDecode } from "jwt-decode";
 import { Search, Package, AlertCircle, Printer, X } from "lucide-react";
@@ -1228,18 +1228,27 @@ const styles = {
     color: "#0f172a",
   },
   emptyStateText: { margin: 0, fontSize: "14px", color: "#64748b" },
-  cardHeader: { display: "flex", flexDirection: "column", gap: "2px" },
+  cardHeader: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "4px",
+    minWidth: 0,
+    width: "100%",
+  },
   productName: {
-    fontSize: "14px",
+    fontSize: "17px",
     fontWeight: "700",
     color: "#0f172a",
-    lineHeight: "1.2",
+    lineHeight: 1.5,
+    overflowWrap: "anywhere",
   },
   skuText: {
-    fontSize: "12px",
+    fontSize: "11px",
     color: "#64748b",
     fontFamily: "monospace",
-    fontWeight: "600",
+    fontWeight: "500",
+    lineHeight: 1.4,
+    overflowWrap: "anywhere",
   },
   badgeRow: { display: "flex", gap: "6px", flexWrap: "wrap" },
   variantBadge: {
@@ -1355,12 +1364,22 @@ const styles = {
   fieldError: { fontSize: "12px", color: "#dc2626", display: "block", marginTop: "6px" },
   adjustedHint: { fontSize: "12px", color: "#854d0e", display: "block", marginTop: "6px" },
   cartSku: {
-    fontWeight: "700",
-    color: "#0f172a",
-    fontSize: "15px",
+    fontWeight: "500",
+    color: "#64748b",
+    fontSize: "11px",
+    fontFamily: "monospace",
+    lineHeight: 1.4,
+    overflowWrap: "anywhere",
     marginBottom: "4px",
   },
-  cartName: { color: "#64748b", fontSize: "13px" },
+  cartName: {
+    color: "#0f172a",
+    fontSize: "18px",
+    fontWeight: "700",
+    lineHeight: 1.5,
+    overflowWrap: "anywhere",
+    marginBottom: "3px",
+  },
   qtyBox: { display: "flex", alignItems: "center", gap: "4px" },
   qtyBtn: {
     width: "44px",
