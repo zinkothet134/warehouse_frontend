@@ -13,6 +13,7 @@ import ProtectedRoute from "./components/common/ProtectedRoute";
 import Dashboard from "./pages/Dashboard";
 import Products from "./pages/Products";
 import ViberPublishing from "./pages/ViberPublishing";
+import ViberOrderAssistant from "./pages/ViberOrderAssistant";
 import Inventory from "./pages/Inventory";
 import ReceiveStock from "./pages/ReceiveStock";
 import AddProduct from "./pages/AddProduct";
@@ -78,6 +79,7 @@ function App() {
           <Route path="inventory" element={<Inventory />} />
           <Route path="products" element={<Products />} />
           <Route path="viber" element={<ViberPublishing />} />
+          <Route path="viber-orders" element={<ViberOrderAssistant />} />
           <Route path="/variants" element={<VariantManager />} />
           <Route path="products/add" element={<AddProduct />} />
           <Route path="inventory/levels" element={<Inventory />} />{" "}

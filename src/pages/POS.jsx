@@ -65,7 +65,7 @@ export default function POS() {
 
   const [cart, setCart] = useState([]);
   const [draft, setDraft] = useState(null);
-  const [draftsOpen, setDraftsOpen] = useState(false);
+  const [draftsOpen, setDraftsOpen] = useState(() => new URLSearchParams(window.location.search).get("savedCarts") === "1");
   const [draftBusy, setDraftBusy] = useState(false);
   const [draftError, setDraftError] = useState("");
   const [uncertainDraft, setUncertainDraft] = useState(false);

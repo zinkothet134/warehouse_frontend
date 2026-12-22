@@ -41,6 +41,7 @@ const navConfig = [
     roles: ["ADMIN", "CASHIER", "SALES"],
     items: [
       { name: "Point of Sales", path: "/pos", icon: "🧑‍💻" },
+      { name: "Viber Order Assistant", path: "/viber-orders", icon: "📋" },
 
       { name: "Order History", path: "/orders", icon: "🧾" },
       { name: "Customers", path: "/customers", icon: "👥" },
@@ -61,7 +62,7 @@ const navConfig = [
 export default function Sidebar() {
   const { business } = useBusinessBranding(); // CHUE_BUSINESS_BRANDING_V1
   const { t, language } = useLanguage();
-  const navLabel = name => name === "Viber Publishing" && language === "my" ? "Viber ကြော်ငြာတင်ရန်" : t(name);
+  const navLabel = name => language === "my" && name === "Viber Publishing" ? "Viber ကြော်ငြာတင်ရန်" : language === "my" && name === "Viber Order Assistant" ? "Viber အော်ဒါ လက်ခံရန်" : t(name);
   const location = useLocation();
   const navigate = useNavigate();
   const [isCollapsed, setIsCollapsed] = useState(() => window.matchMedia("(max-width: 1280px)").matches);
