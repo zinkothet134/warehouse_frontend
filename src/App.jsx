@@ -16,6 +16,7 @@ import ViberPublishing from "./pages/ViberPublishing";
 import ViberOrderAssistant from "./pages/ViberOrderAssistant";
 import Inventory from "./pages/Inventory";
 import ReceiveStock from "./pages/ReceiveStock";
+import BulkStockImport from "./pages/BulkStockImport";
 import AddProduct from "./pages/AddProduct";
 import POS from "./pages/POS";
 import BrandsCategories from "./pages/BrandsCategories";
@@ -84,6 +85,7 @@ function App() {
           <Route path="products/add" element={<AddProduct />} />
           <Route path="inventory/levels" element={<Inventory />} />{" "}
           <Route path="inventory/receive" element={<ReceiveStock />} />
+          <Route path="inventory/bulk-import" element={<BulkStockImport />} />
           <Route path="/inventory/locations" element={<LocationList />} />
           <Route path="/inventory/locations/add" element={<AddLocation />} />
           <Route
