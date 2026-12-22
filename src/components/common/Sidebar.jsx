@@ -19,6 +19,7 @@ const navConfig = [
     items: [
       { name: "Brands & Categories", path: "/products/attributes", icon: "🏷️" },
       { name: "Products", path: "/products", icon: "👟" },
+      { name: "Bulk Product Creation", path: "/products/bulk-create", icon: "📦" },
       { name: "Product Variant", path: "/variants", icon: "𝍔" },
       { name: "Stock Levels", path: "/inventory/levels", icon: "📦" },
       { name: "Receive Stock", path: "/inventory/receive", icon: "📥" },
@@ -63,7 +64,7 @@ const navConfig = [
 export default function Sidebar() {
   const { business } = useBusinessBranding(); // CHUE_BUSINESS_BRANDING_V1
   const { t, language } = useLanguage();
-  const navLabel = name => language === "my" && name === "Bulk Stock Import" ? "ကုန်လက်ကျန် အစုလိုက်သွင်းရန်" : language === "my" && name === "Viber Publishing" ? "Viber ကြော်ငြာတင်ရန်" : language === "my" && name === "Viber Order Assistant" ? "Viber အော်ဒါ လက်ခံရန်" : t(name);
+  const navLabel = name => language === "my" && name === "Bulk Product Creation" ? "ပစ္စည်းအသစ် အစုလိုက်ဖန်တီးရန်" : language === "my" && name === "Bulk Stock Import" ? "ကုန်လက်ကျန် အစုလိုက်သွင်းရန်" : language === "my" && name === "Viber Publishing" ? "Viber ကြော်ငြာတင်ရန်" : language === "my" && name === "Viber Order Assistant" ? "Viber အော်ဒါ လက်ခံရန်" : t(name);
   const location = useLocation();
   const navigate = useNavigate();
   const [isCollapsed, setIsCollapsed] = useState(() => window.matchMedia("(max-width: 1280px)").matches);
