@@ -12,10 +12,12 @@ import {
   ChevronUp,
   Layers,
   MessageCircle,
+  Download,
 } from "lucide-react";
 import ActionButtons from "../components/common/ActionButtons";
 import DeleteConfirmModal from "../components/common/DeleteConfirmModal";
 import EditModal from "../components/common/EditModal";
+import { requestPriceList, priceListError, savePriceList } from "../libs/priceListDownload";
 
 export default function Products() {
   const t = useT();
@@ -28,6 +30,30 @@ export default function Products() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [totalProducts, setTotalProducts] = useState(0);
+  const [exportingPrices, setExportingPrices] = useState(false);
+  const [priceExportError, setPriceExportError] = useState("");
+  // The backend enforces the real Admin/tenant access check.
+  const canExportPrices = canPublishViber;
+  const exportMessages = {
+    permission: label("Only a signed-in business admin can download the cost-inclusive price list.", "ဝယ်ဈေးပါသော ဈေးနှုန်းစာရင်းကို ဆိုင်၏ စီမံသူသာ ထုတ်ယူနိုင်ပါသည်။"),
+    unavailable: label("Price list export is not available. Contact your administrator.", "ဈေးနှုန်းစာရင်း ထုတ်ယူ၍မရသေးပါ။ ဆိုင်၏ စီမံသူကို ဆက်သွယ်ပါ။"),
+    connection: label("Unable to download the price list. Check the connection and try again.", "ဈေးနှုန်းစာရင်း ရယူ၍မရပါ။ ချိတ်ဆက်မှုကို စစ်ဆေးပြီး ပြန်ကြိုးစားပါ။"),
+    failed: label("Could not create the price list. Please try again or contact your administrator.", "ဈေးနှုန်းစာရင်း ဖိုင်ပြုလုပ်၍မရပါ။ ပြန်ကြိုးစားပါ။ မရပါက ဆိုင်၏ စီမံသူကို ဆက်သွယ်ပါ။"),
+  };
+
+  const downloadPrices = async () => {
+    if (!canExportPrices || exportingPrices) return;
+    setPriceExportError("");
+    setExportingPrices(true);
+    try {
+      const file = await requestPriceList(api, language);
+      savePriceList(file);
+    } catch (err) {
+      setPriceExportError(priceListError(err));
+    } finally {
+      setExportingPrices(false);
+    }
+  };
 
   // Delete Modal State
   const [deleteModal, setDeleteModal] = useState({
@@ -201,11 +227,33 @@ export default function Products() {
             <T text={"Manage your master products and variants."} /></p>
         </div>
 
-        <Link to="/products/add" style={{ textDecoration: "none" }}>
-          <button style={styles.addButton}>
-            <Plus size={18} /> <T text={"Add Product"} /></button>
-        </Link>
+        <div style={styles.headerActions}>
+          {canExportPrices && (
+            <button
+              type="button"
+              onClick={downloadPrices}
+              disabled={exportingPrices}
+              aria-busy={exportingPrices}
+              title={label("Export all active SKUs, including cost price", "ဝယ်ဈေးပါဝင်သော လက်ရှိ SKU အားလုံး၏ ဈေးနှုန်းစာရင်း")}
+              style={{
+                ...styles.exportButton,
+                opacity: exportingPrices ? 0.65 : 1,
+                cursor: exportingPrices ? "wait" : "pointer",
+              }}
+            >
+              <Download size={18} aria-hidden="true" />
+              {exportingPrices
+                ? label("Preparing Excel…", "Excel ဖိုင် ပြင်ဆင်နေပါသည်…")
+                : label("Download price list (.xlsx)", "ဈေးနှုန်းစာရင်း Excel ထုတ်ရန်")}
+            </button>
+          )}
+          <Link to="/products/add" style={{ textDecoration: "none" }}>
+            <button style={styles.addButton}>
+              <Plus size={18} /> <T text={"Add Product"} /></button>
+          </Link>
+        </div>
       </div>
+      {priceExportError && <div style={styles.errorCard} role="alert">{exportMessages[priceExportError]}</div>}
 
       {/* STATS & SEARCH ROW */}
       <div style={styles.actionRow}>
@@ -574,6 +622,15 @@ const styles = {
     letterSpacing: "-0.5px",
   },
   pageSubtitle: { marginTop: "6px", color: "#64748b", fontSize: "15px" },
+  headerActions: {
+    display: "flex", alignItems: "center", flexWrap: "wrap", gap: "10px",
+  },
+  exportButton: {
+    display: "inline-flex", alignItems: "center", justifyContent: "center",
+    gap: "8px", padding: "10px 16px", minHeight: "42px",
+    background: "#ecfdf5", border: "1px solid #a7d9b5", borderRadius: "10px",
+    color: "#166534", fontWeight: "650", fontSize: "14px", lineHeight: 1.6,
+  },
   addButton: {
     display: "flex",
     alignItems: "center",
