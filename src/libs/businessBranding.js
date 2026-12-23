@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import axios from "axios";
 import api from "./api";
+import { connectionMonitor } from "./connectionStatus";
 
 export function useBusinessBranding() {
   const [state, setState] = useState({ business: null, brandingError: false });
@@ -20,8 +21,11 @@ export function useBusinessBranding() {
           setState({ business: data, brandingError: false });
         }
       }
-    }).catch(() => {
-      if (!controller.signal.aborted) setState({ business: null, brandingError: true });
+    }).catch(error => {
+      if (!controller.signal.aborted) {
+        connectionMonitor.reportFailure(error, false);
+        setState({ business: null, brandingError: true });
+      }
     });
     return () => controller.abort();
   }, []);

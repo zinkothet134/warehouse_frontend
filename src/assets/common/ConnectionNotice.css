@@ -1,0 +1,74 @@
+/* Shared notification, in page flow so the cart, sidebar and login stay usable. */
+.connection-notice {
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  padding: 12px 14px;
+  border: 1px solid;
+  border-radius: 10px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  line-height: 1.65;
+  flex-shrink: 0;
+  min-width: 0;
+  color-scheme: light;
+}
+.connection-warning { background: #fff7ed; border-color: #f4d39d; color: #854d0e; }
+.connection-ok { background: #edf9f0; border-color: #bef1ca; color: #166534; }
+.connection-icon { flex: 0 0 auto; margin-top: 2px; }
+.connection-copy { flex: 1 1 190px; min-width: 0; overflow-wrap: anywhere; }
+.connection-copy strong { font-size: 15px; font-weight: 750; }
+.connection-copy p { margin: 3px 0 0; line-height: 1.65; }
+.connection-copy small { display: block; font-size: 12px; margin-top: 4px; }
+.connection-caution { font-weight: 650; }
+.connection-actions { display: flex; align-items: flex-start; gap: 8px; flex: 0 1 auto; }
+.connection-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  background: #fff;
+  color: inherit;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  min-height: 40px;
+  padding: 6px 11px;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+  text-align: center;
+  max-width: 100%;
+}
+.connection-actions button:disabled { opacity: .65; cursor: wait; }
+.connection-actions button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.connection-spin { animation: connection-rotate 1s linear infinite; }
+@keyframes connection-rotate { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .connection-spin { animation: none; } }
+@media (max-width: 650px) {
+  .connection-notice { gap: 7px 9px; padding: 10px; }
+  .connection-actions { margin-left: 32px; }
+}
+@media print { .connection-notice { display: none !important; } }
+
+/* Keep unresolved checkout actions visible and usable on iPad / narrow cart. */
+.pos-connection-resolution { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+.pos-connection-resolution p { margin: 0; line-height: 1.65; }
+.pos-connection-resolution .pos-resolution-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.pos-resolution-actions > button, .pos-resolution-actions > a {
+  box-sizing: border-box;
+  background: #fff;
+  border: 1px solid #d2a249;
+  border-radius: 7px;
+  color: #854d0e;
+  text-decoration: none;
+  font: inherit;
+  font-weight: 650;
+  padding: 8px 10px;
+  min-height: 42px;
+  cursor: pointer;
+}
+.pos-resolution-actions button:disabled { opacity: .55; cursor: not-allowed; }
+
+.main-content > .connection-notice { position: sticky; top: 0; z-index: 5; }

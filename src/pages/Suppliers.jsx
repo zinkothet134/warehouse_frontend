@@ -8,20 +8,23 @@ import {
   Phone,
   MapPin,
   Users,
+  AlertCircle,
+  RefreshCw,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import DeleteSupplierModal from "./DeleteSupplier";
 import EditSupplierModal from "./EditSupplier";
 import api from "../libs/api";
+import { supplierPageData, supplierLoadHint, supplierDisplayCount } from "../libs/supplierList";
 
 export default function Suppliers() {
   const t = useT();
   const [suppliers, setSuppliers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [refresh, setRefresh] = useState(0);
   const [openMenu, setOpenMenu] = useState(null);
   const [deleteSupplier, setDeleteSupplier] = useState(null);
-  // const [editSuppier, setEditSupplier] = useState(null);
   const [editSupplier, setEditSupplier] = useState(null);
 
   const [search, setSearch] = useState("");
@@ -34,8 +37,10 @@ export default function Suppliers() {
   const [hasPrev, setHasPrev] = useState(false);
 
   const executeSearch = () => {
-    setActiveSearch(search);
+    setLoading(true);
+    setActiveSearch(search.trim());
     setCurrentPage(1);
+    setRefresh(n => n + 1);
   };
 
   const handleKeyDown = (e) => {
@@ -44,46 +49,36 @@ export default function Suppliers() {
     }
   };
 
-  useEffect(() => {
-    fetchSuppliers();
-  }, [currentPage, activeSearch]);
-
-  const fetchSuppliers = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const response = await api.get("purchasing/suppliers/", {
-        params: {
-          page: currentPage,
-          search: activeSearch,
-        },
-      });
-
-      // Handle both paginated responses (response.data.results)
-      // and non-paginated lists (response.data)
-      const results =
-        response.data.results ||
-        (Array.isArray(response.data) ? response.data : []);
-      const count = response.data.count || results.length;
-
-      setSuppliers(results);
-      setTotalSuppliers(count);
-
-      setHasNext(Boolean(response.data.next));
-      setHasPrev(Boolean(response.data.previous));
-    } catch (err) {
-      console.error("Failed to fetch suppliers:", err);
-
-      const message =
-        err.response?.data?.detail ||
-        err.response?.data?.message ||
-        "Unable to load suppliers.";
-      setError(message);
-    } finally {
-      setLoading(false);
-    }
+  const retryLoading = () => {
+    setLoading(true);
+    setRefresh(n => n + 1);
   };
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let live = true;
+    api.get("purchasing/suppliers/", {
+      params: { page: currentPage, search: activeSearch },
+      signal: controller.signal,
+    }).then(({ data }) => {
+      if (!live) return;
+      const { rows, total, next, previous } = supplierPageData(data);
+      setSuppliers(rows);
+      setError(null);
+      setTotalSuppliers(total);
+      setHasNext(next);
+      setHasPrev(previous);
+    }).catch(err => {
+      if (!live || err.code === "ERR_CANCELED") return;
+      // Keep the UI message safe and localizable; no raw server payload.
+      setError(supplierLoadHint(err));
+      setHasNext(false);
+      setHasPrev(false);
+    }).finally(() => {
+      if (live) setLoading(false);
+    });
+    return () => { live = false; controller.abort(); };
+  }, [currentPage, activeSearch, refresh]);
 
   const handleDeleteSuccess = () => {
     // 1. Remove the deleted supplier from the current page's list
@@ -108,7 +103,7 @@ export default function Suppliers() {
         ),
       );
     } else {
-      fetchSuppliers();
+      retryLoading();
     }
 
     // 3. Clear the state to close the modal
@@ -140,13 +135,13 @@ export default function Suppliers() {
           </div>
 
           <div>
-            <div style={styles.statNumber}>{totalSuppliers}</div>
+            <div style={styles.statNumber}>{supplierDisplayCount(totalSuppliers, loading, error)}</div>
             <div style={styles.statLabel}><T text={"Total Suppliers"} /></div>
           </div>
         </div>
 
         <div style={styles.statCard}>
-          <div style={styles.statNumber}>{suppliers.length}</div>
+          <div style={styles.statNumber}>{supplierDisplayCount(suppliers.length, loading, error)}</div>
           <div style={styles.statLabel}><T text={"Current Page Results"} /></div>
         </div>
       </div>
@@ -174,7 +169,17 @@ export default function Suppliers() {
       {loading ? (
         <div style={styles.emptyCard}><T text={"Loading suppliers..."} /></div>
       ) : error ? (
-        <div style={styles.errorCard}>{error}</div>
+        <div style={styles.errorCard} role="alert">
+          <AlertCircle size={23} aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }} />
+          <div style={styles.errorCopy}>
+            <strong style={styles.errorTitle}>{t("Unable to load suppliers.")}</strong>
+            <p style={styles.errorText}>{t(error)}</p>
+          </div>
+          <button type="button" style={styles.retryButton} onClick={retryLoading}>
+            <RefreshCw size={17} aria-hidden="true" />
+            {t("Retry loading")}
+          </button>
+        </div>
       ) : suppliers.length === 0 ? (
         <div style={styles.emptyCard}><T text={"No suppliers found."} /></div>
       ) : (
@@ -204,7 +209,7 @@ export default function Suppliers() {
 
                     <div style={styles.address}>
                       <MapPin size={14} />
-                      {supplier.address || "No address"}
+                      {supplier.address || t("No address")}
                     </div>
                   </div>
 
@@ -253,7 +258,7 @@ export default function Suppliers() {
 
                 <div style={styles.contactSection}>
                   <div style={styles.contactRow}>
-                    👤 {supplier.contact_name || "No Contact Assigned"}
+                    👤 {supplier.contact_name || t("No Contact Assigned")}
                   </div>
 
                   <div style={styles.contactRow}>
@@ -275,11 +280,11 @@ export default function Suppliers() {
       {/* PAGINATION */}
       <div style={styles.pagination}>
         <button
-          disabled={!hasPrev}
-          onClick={() => setCurrentPage((p) => p - 1)}
+          disabled={loading || !!error || !hasPrev}
+          onClick={() => { setLoading(true); setCurrentPage(p => p - 1); }}
           style={{
             ...styles.paginationButton,
-            opacity: !hasPrev ? 0.5 : 1,
+            opacity: loading || error || !hasPrev ? 0.5 : 1,
           }}
         >
           <T text={"← Previous"} /></button>
@@ -287,11 +292,11 @@ export default function Suppliers() {
         <div style={styles.pageInfo}><T text={"Page "} />{currentPage}</div>
 
         <button
-          disabled={!hasNext}
-          onClick={() => setCurrentPage((p) => p + 1)}
+          disabled={loading || !!error || !hasNext}
+          onClick={() => { setLoading(true); setCurrentPage(p => p + 1); }}
           style={{
             ...styles.paginationButton,
-            opacity: !hasNext ? 0.5 : 1,
+            opacity: loading || error || !hasNext ? 0.5 : 1,
           }}
         >
           <T text={"Next →"} /></button>
@@ -513,11 +518,24 @@ const styles = {
   },
 
   errorCard: {
-    background: "#fef2f2",
-    color: "#dc2626",
-    padding: "20px",
-    borderRadius: "18px",
-    border: "1px solid #fecaca",
+    background: "#fff7ed",
+    color: "#854d0e",
+    padding: "18px 20px",
+    borderRadius: "14px",
+    border: "1px solid #f4d39d",
+    display: "flex",
+    alignItems: "flex-start",
+    flexWrap: "wrap",
+    gap: "12px",
+  },
+  errorCopy: { flex: "1 1 180px", minWidth: 0, overflowWrap: "anywhere" },
+  errorTitle: { fontSize: "16px", fontWeight: 700, lineHeight: 1.65 },
+  errorText: { margin: "4px 0 0", fontSize: "14px", lineHeight: 1.75 },
+  retryButton: {
+    background: "#fff", color: "#854d0e", border: "1px solid #d2a249",
+    borderRadius: "9px", minHeight: "44px", padding: "8px 14px",
+    font: "inherit", fontSize: "14px", fontWeight: 650, cursor: "pointer",
+    display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "8px",
   },
 
   pagination: {

@@ -1,7 +1,9 @@
 import { useBusinessBranding } from "../../libs/businessBranding";
 import { T, useT } from "../../i18n/LanguageContext";
-import React, { useState } from "react";
+import { useState } from "react";
 import api from "../../libs/api";
+import ConnectionNotice from "../common/ConnectionNotice";
+import { classifyConnectionError } from "../../libs/connectionStatus";
 export default function Login() {
   const { business } = useBusinessBranding(); // CHUE_BUSINESS_BRANDING_V1
   const t = useT();
@@ -37,7 +39,10 @@ export default function Login() {
     } catch (err) {
       // CHUE_AUTH_UI_V1: Do not log Axios errors containing credentials.
       const status = err.response?.status;
-      if (!err.response) {
+      if (classifyConnectionError(err)) {
+        // The shared bilingual notice includes recovery instructions.
+        setError(null);
+      } else if (!err.response) {
         setError("Unable to connect to the server. Check your connection and try again.");
       } else if (status === 400 || status === 401) {
         setError("Invalid username or password.");
@@ -66,7 +71,9 @@ export default function Login() {
             <T text={"Enter your credentials to access the portal"} /></p>
         </div>
 
-        {/* Error Banner */}
+        <ConnectionNotice login />
+
+        {/* Authentication/validation errors, separate from connection status */}
         {error && (
           <div style={styles.errorBanner}>
             <span style={{ marginRight: "8px" }}>⚠️</span> {t(error)}

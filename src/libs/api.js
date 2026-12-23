@@ -1,4 +1,5 @@
 import axios from "axios";
+import { connectionMonitor, shouldEndSession } from "./connectionStatus";
 
 // --- 1. EXTRACT TENANT PREFIX ---
 // Extracts the subdomain from the frontend URL to use for the backend URL
@@ -44,6 +45,7 @@ const API_BASE_URL = getBaseUrl();
 
 const api = axios.create({
   baseURL: API_BASE_URL,
+  timeout: 45000, // Finite timeout; a lost write response is not safe to retry automatically.
 });
 
 // --- 3. REQUEST INTERCEPTOR ---
@@ -67,36 +69,39 @@ api.interceptors.response.use(
     return response;
   },
   async (error) => {
+    connectionMonitor.reportFailure(error);
     const originalRequest = error.config;
 
     if (
-      error.response &&
-      error.response.status === 401 &&
+      error.response?.status === 401 &&
+      originalRequest &&
       !originalRequest._retry &&
-      !originalRequest.url.includes("login")
+      !String(originalRequest.url || "").includes("login")
     ) {
       originalRequest._retry = true;
-
       const refreshToken = localStorage.getItem("refresh");
 
       if (refreshToken) {
         try {
-          // The refresh request will automatically go to the correct
-          // tenant domain because API_BASE_URL is dynamically built with "api-tenant"
           const response = await axios.post(
             `${API_BASE_URL}accounts/token/refresh/`,
             { refresh: refreshToken },
+            { timeout: 15000 },
           );
-
           localStorage.setItem("access", response.data.access);
-
           originalRequest.headers.Authorization = `Bearer ${response.data.access}`;
+          // The original operation was rejected with 401, not a transport
+          // failure. Preserve the existing one-time authentication retry.
           return api(originalRequest);
         } catch (refreshError) {
-          console.error("Session expired. Please log in again.");
-          localStorage.removeItem("access");
-          localStorage.removeItem("refresh");
-          window.location.href = "/login";
+          connectionMonitor.reportFailure(refreshError, false);
+          if (shouldEndSession(refreshError)) {
+            localStorage.removeItem("access");
+            localStorage.removeItem("refresh");
+            window.location.href = "/login";
+          }
+          // In particular, keep credentials and the current screen on timeout,
+          // network failure, 5xx, or other non-authentication refresh failure.
           return Promise.reject(refreshError);
         }
       }
@@ -105,5 +110,23 @@ api.interceptors.response.use(
     return Promise.reject(error);
   },
 );
+
+// Read-only, unauthenticated probe against the SAME tenant API. The endpoint
+// already exists for the branded login page and performs no business writes.
+export async function checkBackendConnection() {
+  const ticket = connectionMonitor.beginCheck();
+  if (!ticket) return;
+  try {
+    const { data } = await axios.get("accounts/business-branding/", {
+      baseURL: API_BASE_URL,
+      timeout: 10000,
+      withCredentials: false,
+    });
+    // An HTML proxy/error page or unexpected payload is not a successful check.
+    connectionMonitor.finishCheck(ticket, typeof data?.name === "string" && !!data.name.trim());
+  } catch (error) {
+    connectionMonitor.finishCheck(ticket, false, error);
+  }
+}
 
 export default api;

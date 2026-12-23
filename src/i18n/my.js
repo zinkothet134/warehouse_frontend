@@ -1,5 +1,36 @@
 // UI translations only. IDs, SKU, product names and backend enum values remain unchanged.
 export const my = {
+  // Page-level load errors and supplier retry guidance.
+  "Unable to load suppliers.": "ပစ္စည်းပေးသွင်းသူစာရင်း ရယူ၍မရပါ။",
+  "Retry loading": "စာရင်းပြန်ယူရန်",
+  "No internet connection. Check Wi-Fi or mobile data, then retry loading.": "အင်တာနက် ချိတ်ဆက်မှု မရှိပါ။ Wi-Fi သို့မဟုတ် ဖုန်းအင်တာနက်ကို စစ်ဆေးပြီး စာရင်းပြန်ယူပါ။",
+  "The request timed out. Wait a moment, then retry loading.": "ဆာဗာမှ အချိန်မီ အကြောင်းမပြန်ပါ။ ခဏစောင့်ပြီး စာရင်းပြန်ယူပါ။",
+  "Your session may have expired. Sign in again if needed.": "အကောင့်ဝင်ထားသည့် အချိန်ကာလ ကုန်ဆုံးသွားခြင်း ဖြစ်နိုင်ပါသည်။ လိုအပ်ပါက အကောင့်ပြန်ဝင်ပါ။",
+  "You do not have permission to view suppliers. Contact your administrator.": "ပေးသွင်းသူစာရင်း ကြည့်ရှုခွင့် မရှိပါ။ ဆိုင်၏ စီမံခန့်ခွဲသူကို ဆက်သွယ်ပါ။",
+  "Too many requests. Wait a moment, then retry loading.": "အကြိမ်များစွာ တောင်းဆိုထားပါသည်။ ခဏစောင့်ပြီး စာရင်းပြန်ယူပါ။",
+  "The server is temporarily unavailable. Wait a moment, then retry loading.": "ဆာဗာ ယာယီအဆင်မပြေပါ။ ခဏစောင့်ပြီး စာရင်းပြန်ယူပါ။",
+  "Check your internet connection. If it is working, wait a moment and retry loading.": "အင်တာနက် ချိတ်ဆက်မှုကို စစ်ဆေးပါ။ အင်တာနက်ရနေပါက ခဏစောင့်ပြီး စာရင်းပြန်ယူပါ။",
+  "Please retry loading. Contact your administrator if the problem continues.": "စာရင်းပြန်ယူကြည့်ပါ။ ပြဿနာ ဆက်ဖြစ်နေပါက ဆိုင်၏ စီမံခန့်ခွဲသူကို ဆက်သွယ်ပါ။",
+  "No address": "လိပ်စာ မထည့်ရသေးပါ",
+  "No Contact Assigned": "ဆက်သွယ်ရမည့်သူ မထည့်ရသေးပါ",
+  "Failed to load customers. Please try again.": "ဖောက်သည်စာရင်း ရယူ၍မရပါ။ ပြန်လည်ကြိုးစားပါ။",
+  "Failed to load warehouse locations.": "ဂိုဒေါင်နှင့် ဆိုင်စာရင်း ရယူ၍မရပါ။",
+  "Failed to load product details.": "ကုန်ပစ္စည်း အချက်အလက် ရယူ၍မရပါ။",
+  "Failed to save product changes.": "ကုန်ပစ္စည်း အချက်အလက် ပြင်ဆင်သိမ်းဆည်း၍မရပါ။",
+  "Failed to load location details. It may have been deleted.": "ဂိုဒေါင် သို့မဟုတ် ဆိုင် အချက်အလက် ရယူ၍မရပါ။ ဖျက်ထားခြင်းလည်း ဖြစ်နိုင်ပါသည်။",
+  "Failed to load data for the form.": "ဖြည့်သွင်းရန် လိုအပ်သော အချက်အလက်များ ရယူ၍မရပါ။",
+  "Failed to save stock.": "လက်ကျန်စာရင်း သိမ်းဆည်းခြင်း အတည်မပြုနိုင်ပါ။",
+  "Failed to load order history.": "အရောင်းမှတ်တမ်း ရယူ၍မရပါ။",
+  "Unable to open payment details.": "ငွေပေးချေမှု အချက်အလက် ရယူ၍မရပါ။",
+  "Failed to load purchase orders. Please try again.": "ကုန်ဝယ်ယူမှု အော်ဒါစာရင်း ရယူ၍မရပါ။ ပြန်လည်ကြိုးစားပါ။",
+  "Failed to load staff list. Please confirm the staff API endpoint is available.": "ဝန်ထမ်းစာရင်း ရယူ၍မရပါ။ ချိတ်ဆက်မှုကို စစ်ဆေးပြီး ပြန်လည်ကြိုးစားပါ။",
+  "Could not load product import history.": "ကုန်ပစ္စည်းအသစ် သွင်းထားသော မှတ်တမ်း ရယူ၍မရပါ။",
+  "Could not load import history.": "ကုန်လက်ကျန် သွင်းထားသော မှတ်တမ်း ရယူ၍မရပါ။",
+  "Could not load warehouses.": "ဂိုဒေါင်နှင့် ဆိုင်စာရင်း ရယူ၍မရပါ။",
+  "Unable to load post history.": "Viber ကြော်ငြာမှတ်တမ်း ရယူ၍မရပါ။",
+  "Unable to load Viber settings.": "Viber ဆက်တင်များ ရယူ၍မရပါ။",
+  "Unable to load products.": "ကုန်ပစ္စည်းစာရင်း ရယူ၍မရပါ။",
+  "Unable to load selected product.": "ရွေးထားသော ကုန်ပစ္စည်း အချက်အလက် ရယူ၍မရပါ။",
   "Return allowance": "ပြန်အပ်ပစ္စည်းတန်ဖိုး", "Refund paid": "ပြန်အမ်းငွေ", "Adjusted total": "ပြင်ဆင်ပြီး စုစုပေါင်း", "Net received": "အသားတင် လက်ခံငွေ",
   "Returns & Exchanges": "ပစ္စည်းပြန်အပ် / လဲလှယ်ခြင်း",
   "Do not exchange a return that was already replaced or settled manually. Check old records before issuing goods.": "ယခင်က လဲပေးပြီး သို့မဟုတ် ငွေစာရင်းရှင်းပြီးသော ပြန်အပ်ပစ္စည်းကို ထပ်မလဲပါနှင့်။ ပစ္စည်းမပေးမီ မှတ်တမ်းဟောင်း စစ်ဆေးပါ။",
@@ -796,4 +827,40 @@ Object.assign(my, {
   "Unable to sign in. Please try again later.": "အကောင့်ဝင်၍ မရသေးပါ။ ခဏစောင့်ပြီး ပြန်လည်ကြိုးစားပါ။",
   "Only business administrators can view or manage staff accounts.": "ဆိုင်၏ စီမံခန့်ခွဲသူများသာ ဝန်ထမ်းအကောင့်စာရင်းကို ကြည့်ရှု၍ စီမံနိုင်ပါသည်။",
   "Unable to verify your account access. Please try again.": "သင့်အကောင့်၏ ဝင်ရောက်ခွင့်ကို အတည်မပြုနိုင်ပါ။ ပြန်လည်ကြိုးစားပါ။"
+});
+
+// Shared server/connection notices and safe checkout recovery.
+Object.assign(my, {
+  "No internet connection": "အင်တာနက် ချိတ်ဆက်မှု မရှိပါ",
+  "Server response timed out": "ဆာဗာမှ အချိန်မီ အကြောင်းမပြန်ပါ",
+  "Cannot connect to the POS server": "အရောင်းစနစ်နှင့် ချိတ်ဆက်၍ မရပါ",
+  "The POS server could not complete a request": "အရောင်းစနစ်ဆာဗာတွင် လုပ်ဆောင်ချက် မပြီးမြောက်နိုင်ပါ",
+  "Server connection check successful": "ဆာဗာနှင့် ပြန်လည်ချိတ်ဆက်နိုင်ပါပြီ",
+  "You can try signing in again.": "အကောင့် ပြန်ဝင်ကြည့်နိုင်ပါပြီ။",
+  "Retry any failed data loads. Your page has not been reloaded.": "မရခဲ့သော စာရင်းများကို ပြန်ယူပါ။ လက်ရှိစာမျက်နှာကို အလိုအလျောက် ပြန်ဖွင့်ထားခြင်း မရှိပါ။",
+  "Check Wi-Fi or mobile data, then check the connection again.": "Wi-Fi သို့မဟုတ် ဖုန်းအင်တာနက်ကို စစ်ဆေးပြီး ချိတ်ဆက်မှု ပြန်စစ်ပါ။",
+  "Check your internet connection. If it is working, the server may be temporarily unavailable. Please wait and try the connection check again.": "အင်တာနက်ကို စစ်ဆေးပါ။ အင်တာနက်ရနေပါက ဆာဗာ ယာယီအဆင်မပြေခြင်း ဖြစ်နိုင်ပါသည်။ ခဏစောင့်ပြီး ချိတ်ဆက်မှု ပြန်စစ်ပါ။",
+  "A save or payment request may already have reached the server. Check the relevant records before repeating it. Do not submit the same transaction twice.": "သိမ်းဆည်းခြင်း သို့မဟုတ် ငွေချေခြင်း ဆာဗာသို့ ရောက်ပြီးသား ဖြစ်နိုင်ပါသည်။ မှတ်တမ်းကို အရင်စစ်ပါ။ တူညီသော စာရင်းကို နှစ်ကြိမ်မသွင်းပါနှင့်။",
+  "Keep this page open. Changes that need the server may not be saved until the connection returns.": "လက်ရှိစာမျက်နှာကို မပိတ်ပါနှင့်။ ချိတ်ဆက်မှု ပြန်မရမချင်း ပြင်ဆင်ထားသော အချက်အလက်များ မသိမ်းနိုင်သေးပါ။",
+  "Contact your business administrator if the problem continues.": "ပြဿနာ ဆက်ဖြစ်နေပါက ဆိုင်၏ စီမံခန့်ခွဲသူကို ဆက်သွယ်ပါ။",
+  "Dismiss connection notice": "အသိပေးချက် ပိတ်ရန်",
+  "Checking connection…": "ချိတ်ဆက်မှု စစ်ဆေးနေပါသည်…",
+  "Check connection": "ချိတ်ဆက်မှု စစ်ဆေးရန်",
+  "Check the server connection before completing checkout.": "ငွေမရှင်းမီ ဆာဗာချိတ်ဆက်မှုကို အရင်စစ်ဆေးပါ။",
+  "Checkout not confirmed. Check Order History and payments before retrying; the sale may already have been saved.": "အရောင်း သိမ်းပြီးမပြီး မသေချာပါ။ အရောင်းပြီးသား ဖြစ်နိုင်သဖြင့် အရောင်းမှတ်တမ်းနှင့် ငွေပေးချေမှုတို့ကို အရင်စစ်ပါ။ ထပ်မံ ငွေမရှင်းပါနှင့်။",
+  "Checkout confirmation required": "အရောင်းအခြေအနေ စစ်ဆေးရန်လိုအပ်သည်",
+  "Open Order History in a new tab": "အရောင်းမှတ်တမ်း သီးခြားဖွင့်ရန်",
+  "Sale found — clear this cart": "အရောင်းရှိပြီး — ခြင်းရှင်းရန်",
+  "No sale found — allow retry": "အရောင်းမရှိ — ပြန်ကြိုးစားရန်",
+  "Have you confirmed the sale and payment were saved? This will clear this cart without creating or reversing any sale.": "အရောင်းနှင့် ငွေပေးချေမှု သိမ်းပြီးကြောင်း စစ်ဆေးပြီးပြီလား။ လက်ရှိခြင်းကိုသာ ရှင်းမည်ဖြစ်ပြီး အရောင်းအသစ် မဖန်တီးပါ၊ အရောင်းဟောင်းကိုလည်း ပြန်မဖျက်ပါ။",
+  "Have you checked Order History and payment records and confirmed that the previous sale was not saved? This only unlocks checkout; it will not submit a sale.": "အရောင်းမှတ်တမ်းနှင့် ငွေပေးချေမှု မှတ်တမ်းကို စစ်ဆေးပြီး ယခင်အရောင်း မသိမ်းခဲ့ကြောင်း အတည်ပြုပြီးပြီလား။ ငွေရှင်းခွင့်သာ ပြန်ဖွင့်မည်၊ အရောင်းကို အလိုအလျောက် မသွင်းပါ။",
+  "Checkout failed. Please try again.": "ငွေရှင်းခြင်း မအောင်မြင်ပါ။ အမှားကို ပြင်ဆင်ပြီး ပြန်ကြိုးစားပါ။",
+  "Checkout failed. Review the server response.": "ငွေရှင်းခြင်း မအောင်မြင်ပါ။ ပြထားသော အမှားကို စစ်ဆေးပါ။",
+  "Draft save outcome uncertain. Retry saving the same cart.": "မူကြမ်း သိမ်းပြီးမပြီး မသေချာပါ။ ချိတ်ဆက်မှု ပြန်ရမှ မူလခြင်းကိုပဲ ပြန်သိမ်းကြည့်ပါ။",
+  "The server returned no order number. Check Order History before submitting again.": "ဆာဗာမှ အရောင်းနံပါတ် မရပါ။ ထပ်မသွင်းမီ အရောင်းမှတ်တမ်းကို စစ်ဆေးပါ။"
+});
+
+Object.assign(my, {
+  "Checkout requires available browser storage. Contact your business administrator.": "ငွေရှင်းရန် ဘရောက်ဇာတွင် အချက်အလက် သိမ်းဆည်းနိုင်ရန် လိုအပ်ပါသည်။ ဆိုင်၏ စီမံခန့်ခွဲသူကို ဆက်သွယ်ပါ။",
+  "Unable to clear the checkout warning. Contact your business administrator.": "အရောင်းအခြေအနေ စစ်ဆေးရန် သတိပေးချက်ကို ပိတ်၍မရပါ။ ဆိုင်၏ စီမံခန့်ခွဲသူကို ဆက်သွယ်ပါ။"
 });
