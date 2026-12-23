@@ -1,6 +1,8 @@
 import { T, useLanguage } from "../i18n/LanguageContext";
 import { useState, useEffect, useRef } from "react";
 import api from "../libs/api";
+import { isConnectionProblem, requiresCheckoutReview } from "../libs/connectionStatus";
+import { useConnectionStatus } from "../libs/useConnectionStatus";
 import { jwtDecode } from "jwt-decode";
 import { Search, Package, AlertCircle, Printer, X } from "lucide-react";
 import "../assets/common/POS.css";
@@ -10,6 +12,8 @@ import SkuScannerModal from "../components/sales/SkuScannerModal";
 import ReceiptModal from "../components/sales/ReceiptModal";
 import CartDraftsModal from "../components/sales/CartDraftsModal";
 import CustomerAccountPicker from "../components/sales/CustomerAccountPicker";
+import { useProductThumbnails } from "../libs/useProductThumbnails";
+import "../assets/common/ProductPhotos.css";
 
 // Preserve the currency displayed by the existing POS. Update centrally if needed.
 const CURRENCY_SYMBOL = "$";
@@ -43,6 +47,23 @@ const canCurrentUserOverridePrice = () => {
 export default function POS() {
   const { t, language } = useLanguage();
   const canOverrideUnitPrice = canCurrentUserOverridePrice();
+  const connection = useConnectionStatus();
+  const connectionBlocked = isConnectionProblem(connection.status);
+  // This marker is not a sale record or an idempotency key. It only prevents
+  // retrying a possibly completed regular checkout without reviewing records.
+  const standardPendingKey = "chue_pending_standard_checkout_v1";
+  const [standardCheckoutPending, setStandardCheckoutPending] = useState(() => {
+    try { return Boolean(localStorage.getItem(standardPendingKey)); } catch { return false; }
+  });
+  useEffect(() => {
+    const syncPending = (event) => {
+      if (event.key === standardPendingKey || event.key === null) {
+        setStandardCheckoutPending(Boolean(localStorage.getItem(standardPendingKey)));
+      }
+    };
+    window.addEventListener("storage", syncPending);
+    return () => window.removeEventListener("storage", syncPending);
+  }, [standardPendingKey]);
   const [toast, setToast] = useState({ message: "", type: "success" });
   const [variants, setVariants] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -62,6 +83,10 @@ export default function POS() {
   const requestKey = JSON.stringify([currentPage, activeSearch, searchRetry]);
   const searchPending = isComposing || search.trim() !== activeSearch;
   const resultsBusy = loading || searchPending || resultKey !== requestKey;
+  const [showProductPhotos, setShowProductPhotos] = useState(() => {
+    try { return localStorage.getItem("chue_pos_show_photos") !== "0"; } catch { return true; }
+  });
+  const productPhotos = useProductThumbnails(variants.map(v => v.product), showProductPhotos && !resultsBusy && !inventoryError, searchRetry);
 
   const [cart, setCart] = useState([]);
   const [draft, setDraft] = useState(null);
@@ -488,8 +513,18 @@ export default function POS() {
     setPaymentMethod("CASH"); setPaymentMode("FULL"); setAmountPaidInput("0"); setPaymentDueDate(""); setPaymentNotes("");
     setDraft(null); pendingDraftId.current = null; setUncertainDraft(false); setDraftSavePending(false); setDraftError(""); setCheckoutError(null);
   };
+  const clearPendingStandardCheckout = () => {
+    try {
+      localStorage.removeItem(standardPendingKey);
+      setStandardCheckoutPending(false);
+      return true;
+    } catch {
+      setCheckoutError(t("Unable to clear the checkout warning. Contact your business administrator."));
+      return false;
+    }
+  };
   const resumeDraft = (d) => {
-    if (operationGate.current || uncertainDraft || draftSavePending) return;
+    if (operationGate.current || uncertainDraft || draftSavePending || standardCheckoutPending || connectionBlocked) return;
     if (cart.length && !window.confirm(t("Replace the current cart? Unsaved changes will be lost."))) return;
     const x = d.snapshot;
     setCart(x.items.map(i => ({...i, retail_price:Number(i.retail_price), wholesale_price:Number(i.wholesale_price)})));
@@ -502,7 +537,7 @@ export default function POS() {
     setDraftsOpen(false); setDraftError(""); setCheckoutError(null);
   };
   const saveDraft = async () => {
-    if (operationGate.current || !cart.length || uncertainDraft || debtPending) return;
+    if (operationGate.current || !cart.length || uncertainDraft || debtPending || standardCheckoutPending || connectionBlocked) return;
     setDraftError("");
     if (hasInvalidCartPrice || cart.some(i=>!Number.isInteger(Number(i.quantity))||Number(i.quantity)<1)) {setDraftError(t("Enter valid cart quantities and prices before saving."));return;}
     if (!window.crypto?.randomUUID) {setDraftError(t("A secure browser is required to save drafts."));return;}
@@ -516,12 +551,24 @@ export default function POS() {
       }});
       // Hold and clear the working cart only after server confirms the save.
       clearCart(); showToast(t("Draft saved. No stock or payment recorded."),"success");
-    } catch(e) {const d=e.response?.data; if(!e.response || e.response.status>=500) setDraftSavePending(true);setDraftError(typeof d?.detail==="string"?d.detail:(d?JSON.stringify(d):t("Draft save outcome uncertain. Retry saving the same cart.")));}
+    } catch(e) {
+      const d=e.response?.data;
+      if (requiresCheckoutReview(e)) {
+        setDraftSavePending(true);
+        setDraftError(t("Draft save outcome uncertain. Retry saving the same cart."));
+      } else {
+        setDraftError(typeof d?.detail==="string" ? d.detail : t("Checkout failed. Review the server response."));
+      }
+    }
     finally{operationGate.current=false;setDraftBusy(false);}
   };
 
   const handleCheckout = async () => {
-    if (cart.length === 0 || isCheckingOut || operationGate.current || draftSavePending || debtPending) return;
+    if (cart.length === 0 || isCheckingOut || operationGate.current || draftSavePending || debtPending || standardCheckoutPending) return;
+    if (connectionBlocked) {
+      setCheckoutError(t("Check the server connection before completing checkout."));
+      return;
+    }
     setCheckoutError(null);
 
     if (hasNegotiatedPrice && !canOverrideUnitPrice) {
@@ -573,6 +620,7 @@ export default function POS() {
         return;
       }
     }
+    let standardAttempt = false;
     operationGate.current=true;
     setIsCheckingOut(true);
     try {
@@ -603,23 +651,35 @@ export default function POS() {
         payload.payment_notes = paymentNotes.trim();
       }
 
+      if (!draft && !debtReference) {
+        // Write before sending the request, so a reload after a lost response
+        // cannot silently remove the reminder to check Order History.
+        try {
+          if (localStorage.getItem(standardPendingKey)) {
+            setStandardCheckoutPending(true);
+            return;
+          }
+          localStorage.setItem(standardPendingKey, String(Date.now()));
+          standardAttempt = true;
+          setStandardCheckoutPending(true);
+        } catch {
+          setCheckoutError(t("Checkout requires available browser storage. Contact your business administrator."));
+          return;
+        }
+      }
       const response = draft ? await api.post(`sales/cart-drafts/${draft.id}/checkout/`, {revision:draft.revision,checkout:payload}) : await api.post("sales/orders/", payload);
       const savedOrderId = response.data?.id;
-      if (debtReference && savedOrderId != null) {
+      if (savedOrderId == null) throw new Error("Missing order ID");
+      if (standardAttempt) clearPendingStandardCheckout();
+      if (debtReference) {
         try { localStorage.removeItem(debtPendingKey); setDebtPending(""); } catch { /* keep warning until manually verified */ }
       }
       setDebtConsent("");
 
-      // A confirmed POST is the only point at which a receipt becomes available.
-      // Missing receipt data is NOT a checkout failure and must not cause a
-      // duplicate sale when the cashier retries.
-      setLastCompletedOrderId(savedOrderId ?? null);
+      // Only a response with an order ID confirms a completed sale.
+      setLastCompletedOrderId(savedOrderId);
       setReceiptOrder(null);
-      setReceiptError(
-        savedOrderId == null
-          ? "The sale was saved, but the server did not return an order number. Open Order History to print it; do not repeat checkout."
-          : "",
-      );
+      setReceiptError("");
       showToast("Sale completed successfully!", "success");
       setDraft(null); pendingDraftId.current=null; setUncertainDraft(false);
       setCart([]);
@@ -640,7 +700,15 @@ export default function POS() {
           try { localStorage.removeItem(debtPendingKey); setDebtPending(""); } catch { /* keep warning */ }
         }
       }
-      if (draft && (!err.response || err.response.status>=500 || err.response.data?.completed_order)) setUncertainDraft(true);
+      const requiresReview = requiresCheckoutReview(err);
+      if (standardAttempt && !requiresReview) clearPendingStandardCheckout();
+      if (draft && requiresReview) setUncertainDraft(true);
+      if (requiresReview) {
+        const message = t("Checkout not confirmed. Check Order History and payments before retrying; the sale may already have been saved.");
+        setCheckoutError(message);
+        showToast(message, "error");
+        return;
+      }
       const responseData = err.response?.data;
       const backendError =
         typeof responseData?.detail === "string"
@@ -649,9 +717,9 @@ export default function POS() {
             ? responseData.message
             : Array.isArray(responseData?.non_field_errors)
               ? responseData.non_field_errors.join(" ")
-              : responseData?.amount_paid || responseData?.customer ? String(responseData.amount_paid || responseData.customer) : "Checkout failed. Review the server response.";
+              : responseData?.amount_paid || responseData?.customer ? String(responseData.amount_paid || responseData.customer) : t("Checkout failed. Review the server response.");
       setCheckoutError(backendError);
-      showToast(debtReference ? "Checkout not confirmed. Check the error and Order History before retrying." : "Checkout failed. Please try again.", "error");
+      showToast(t(debtReference ? "Checkout not confirmed. Check the error and Order History before retrying." : "Checkout failed. Please try again."), "error");
     } finally {
       operationGate.current=false;
       setIsCheckingOut(false);
@@ -669,6 +737,10 @@ export default function POS() {
               <T text={"Select products to add to the"} />{t(saleMode === "RETAIL" ? "Retail" : "Wholesale")} <T text={"cart"} /></p>
           </div>
           <div className="pos-header-actions">
+            <button type="button" className="pos-photo-toggle" aria-pressed={showProductPhotos} onClick={() => {
+              const next = !showProductPhotos; setShowProductPhotos(next);
+              try { localStorage.setItem("chue_pos_show_photos", next ? "1" : "0"); } catch { /* Optional preference. */ }
+            }}>{language === "my" ? (showProductPhotos ? "ဓာတ်ပုံ ဖျောက်ရန်" : "ဓာတ်ပုံ ပြရန်") : (showProductPhotos ? "Hide photos" : "Show photos")}</button>
             <div style={styles.saleModeToggle}>
               <button
                 type="button"
@@ -782,6 +854,7 @@ export default function POS() {
                       }}
                       onClick={() => !isOutOfStock && !resultsBusy && addToCart(v)}
                     >
+                      {showProductPhotos && productPhotos[v.product] && <img className="pos-product-photo" src={productPhotos[v.product]} alt="" loading="lazy" />}
                       <div style={styles.cardHeader}>
                         <div style={styles.productName}>
                           {v.product_name || "Unknown Product"}
@@ -938,8 +1011,8 @@ export default function POS() {
         <div className="pos-checkout">
           {draftBusy&&<div role="status" style={{position:"fixed",inset:0,zIndex:1100,background:"#0f172a55",display:"grid",placeItems:"center"}}><div style={{padding:20,background:"white",borderRadius:10,color:"#0f172a"}}>{t("Saving draft...")}</div></div>}
           <div style={{display:"flex",flexWrap:"wrap",gap:8,marginBottom:10}}>
-            <button type="button" style={styles.customerDetailsBtn} disabled={!cart.length||draftBusy||isCheckingOut||uncertainDraft} onClick={saveDraft}>{t("Save & hold cart")}</button>
-            <button type="button" style={styles.customerDetailsBtn} disabled={draftBusy||isCheckingOut||uncertainDraft||draftSavePending} onClick={()=>setDraftsOpen(true)}>{t("Saved carts")}</button>
+            <button type="button" style={styles.customerDetailsBtn} disabled={!cart.length||draftBusy||isCheckingOut||uncertainDraft||standardCheckoutPending||connectionBlocked||!!debtPending} onClick={saveDraft}>{t("Save & hold cart")}</button>
+            <button type="button" style={styles.customerDetailsBtn} disabled={draftBusy||isCheckingOut||uncertainDraft||draftSavePending||standardCheckoutPending||connectionBlocked} onClick={()=>setDraftsOpen(true)}>{t("Saved carts")}</button>
           </div>
           {draft&&<div role="status" style={styles.helpText}>{t("Resumed draft — checkout will close this saved cart.")}</div>}
           {uncertainDraft&&<div role="alert" style={styles.error}>{t("Checkout outcome uncertain. Do not start a new sale. Check Order History or retry the same draft checkout.")}</div>}
@@ -1057,9 +1130,24 @@ export default function POS() {
             <div style={styles.previewNotice} role="status">
               <T text={"Preview only: negotiated prices and unpaid/partially paid orders cannot be saved until the Django sales API is updated."} /></div>
           )}
+          {standardCheckoutPending && !isCheckingOut && (
+            <div role="alert" style={styles.error} className="pos-connection-resolution">
+              <strong>{t("Checkout confirmation required")}</strong>
+              <p>{t("Checkout not confirmed. Check Order History and payments before retrying; the sale may already have been saved.")}</p>
+              <div className="pos-resolution-actions">
+                <a href="/orders" target="_blank" rel="noopener noreferrer">{t("Open Order History in a new tab")}</a>
+                <button type="button" disabled={connectionBlocked} onClick={() => {
+                  if (window.confirm(t("Have you confirmed the sale and payment were saved? This will clear this cart without creating or reversing any sale.")) && clearPendingStandardCheckout()) clearCart();
+                }}>{t("Sale found — clear this cart")}</button>
+                <button type="button" disabled={connectionBlocked} onClick={() => {
+                  if (window.confirm(t("Have you checked Order History and payment records and confirmed that the previous sale was not saved? This only unlocks checkout; it will not submit a sale.")) && clearPendingStandardCheckout()) setCheckoutError(null);
+                }}>{t("No sale found — allow retry")}</button>
+              </div>
+            </div>
+          )}
           {debtPending && !isCheckingOut && <div role="alert" style={styles.error}>
             အကြွေးဆပ်ငွေပါသော အရောင်းအခြေအနေကို Order History နှင့် Payment History တွင် အရင်စစ်ပါ။ ထပ်မံ Checkout မလုပ်ပါနှင့်။ / Verify the unresolved sale and payments before clearing this warning.
-            <button type="button" disabled={isCheckingOut} onClick={()=>{
+            <button type="button" disabled={isCheckingOut || connectionBlocked} onClick={()=>{
               if (window.confirm("Have you verified the previous checkout and debt payments in Order History? Clearing this warning does not cancel or undo any payment.")) {
                 localStorage.removeItem(debtPendingKey); setDebtPending(""); setDebtConsent("");
               }
@@ -1070,13 +1158,13 @@ export default function POS() {
           <button
             type="button"
             disabled={cart.length === 0 || isCheckingOut || draftBusy || draftSavePending ||
-              hasInvalidCartPrice || paidMinor === null || invalidOverpayment || !!debtPending ||
+              hasInvalidCartPrice || paidMinor === null || invalidOverpayment || !!debtPending || standardCheckoutPending || connectionBlocked ||
               (needsBackendChanges && !BACKEND_SUPPORTS_CREDIT_AND_PRICE_OVERRIDES)}
             onClick={handleCheckout}
             style={{
               ...styles.checkoutBtn,
               opacity: cart.length === 0 || isCheckingOut ||
-                hasInvalidCartPrice || paidMinor === null || invalidOverpayment || !!debtPending ||
+                hasInvalidCartPrice || paidMinor === null || invalidOverpayment || !!debtPending || standardCheckoutPending || connectionBlocked ||
                 (needsBackendChanges && !BACKEND_SUPPORTS_CREDIT_AND_PRICE_OVERRIDES) ? 0.6 : 1,
             }}
           >

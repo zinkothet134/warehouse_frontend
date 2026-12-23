@@ -5,6 +5,7 @@ import { MessageCircle, CheckCircle, RefreshCw, Send, ImagePlus, Search, AlertTr
 import api from "../libs/api";
 import { useLanguage } from "../i18n/LanguageContext";
 import "../assets/common/ViberPublishing.css";
+import { getProductPhoto, validatePhotoFile } from "../libs/productPhotos";
 
 function sessionUser() {
   try { return jwtDecode(localStorage.getItem("access") || ""); } catch { return null; }
@@ -32,7 +33,7 @@ export default function ViberPublishing() {
 }
 
 function Publisher({ userId }) {
-  const { language } = useLanguage();
+  const { language, t } = useLanguage();
   const label = (en, my) => language === "my" ? my : en;
   const [params, setParams] = useSearchParams();
   const productId = params.get("product") || "";
@@ -46,8 +47,10 @@ function Publisher({ userId }) {
   const product = String(loadedProduct?.id) === productId ? loadedProduct : null;
   const [checked, setChecked] = useState([]);
   const [bundle, setBundle] = useState("1");
-  const [photo, setPhoto] = useState(null);
-  const [photoUrl, setPhotoUrl] = useState("");
+  const [chosenPhoto, setChosenPhoto] = useState(null);
+  const photo = chosenPhoto?.productId === productId ? chosenPhoto.file : null;
+  const photoUrl = chosenPhoto?.productId === productId ? chosenPhoto.url : "";
+  const choosePhoto = file => setChosenPhoto(file ? { productId, file, url: URL.createObjectURL(file) } : null);
   const [previewResult, setPreview] = useState(null);
   const preview = product && String(previewResult?.product_id) === productId ? previewResult : null;
   const [caption, setCaption] = useState("");
@@ -66,15 +69,15 @@ function Publisher({ userId }) {
   }, []);
   const loadPosts = useCallback(async () => {
     try { const { data } = await api.get("viber/posts/"); setPosts(data); setHistoryError(""); }
-    catch (err) { setHistoryError(describe(err, "Unable to load post history.")); }
+    catch { setHistoryError("Unable to load post history."); }
   }, []);
   const rememberPending = id => { setPending(id); setStoredPending(pendingKey, id); };
   const invalidate = () => { setPreview(null); setCaption(""); };
 
   useEffect(() => {
     const controller = new AbortController();
-    api.get("viber/status/", { signal: controller.signal }).then(({data}) => setChannel(data)).catch(err => { if(!controller.signal.aborted) setError(describe(err, "Unable to load Viber settings.")); });
-    api.get("viber/posts/", { signal: controller.signal }).then(({data}) => { setPosts(data); setHistoryError(""); }).catch(err => { if(!controller.signal.aborted) setHistoryError(describe(err, "Unable to load post history.")); });
+    api.get("viber/status/", { signal: controller.signal }).then(({data}) => setChannel(data)).catch(() => { if(!controller.signal.aborted) setError("Unable to load Viber settings."); });
+    api.get("viber/posts/", { signal: controller.signal }).then(({data}) => { setPosts(data); setHistoryError(""); }).catch(() => { if(!controller.signal.aborted) setHistoryError("Unable to load post history."); });
     return () => controller.abort();
   }, []);
   useEffect(() => {
@@ -82,18 +85,18 @@ function Publisher({ userId }) {
     const timer = setTimeout(() => {
       api.get("viber/products/", { params: { search }, signal: controller.signal }).then(({ data }) => {
         setProducts(data); setCatalogError("");
-      }).catch(err => { if (!controller.signal.aborted) setCatalogError(describe(err, "Unable to load products.")); });
+      }).catch(() => { if (!controller.signal.aborted) setCatalogError("Unable to load products."); });
     }, 250);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [search]);
   useEffect(() => {
     const controller = new AbortController();
-    if (productId) api.get(`viber/products/${encodeURIComponent(productId)}/`, { signal: controller.signal }).then(({ data }) => { if(!controller.signal.aborted) { setProduct(data); setChecked([]); setPreview(null); setCaption(""); setProductError(""); } }).catch(err => {
-      if (!controller.signal.aborted) setProductError(describe(err, "Unable to load selected product."));
+    if (productId) api.get(`viber/products/${encodeURIComponent(productId)}/`, { signal: controller.signal }).then(({ data }) => { if(!controller.signal.aborted) { setProduct(data); setChecked([]); setPreview(null); setCaption(""); setProductError(""); } }).catch(() => {
+      if (!controller.signal.aborted) setProductError("Unable to load selected product.");
     });
     return () => controller.abort();
   }, [productId]);
-  useEffect(() => () => { if (photoUrl) URL.revokeObjectURL(photoUrl); }, [photoUrl]);
+  useEffect(() => () => { if (chosenPhoto?.url) URL.revokeObjectURL(chosenPhoto.url); }, [chosenPhoto]);
 
   const execute = async (name, fn) => {
     if (actionGate.current) return;
@@ -177,19 +180,29 @@ function Publisher({ userId }) {
       </div>
       <div className="viber-actions"><button type="button" className="viber-secondary" disabled={Boolean(busy)||!channel?.configured} onClick={doTest}>{label("Test connection", "ချိတ်ဆက်မှု စစ်ရန်")}</button><button type="button" className="viber-primary" disabled={Boolean(busy)||!test} onClick={doSetup}>{label("Register webhook", "Webhook ချိတ်ရန်")}</button><button type="button" className="viber-icon-button" aria-label={label("Refresh", "ပြန်စစ်ရန်")} disabled={Boolean(busy)} onClick={() => execute("refresh", async () => {setTest(null);await loadStatus();await loadPosts();})}><RefreshCw size={18}/></button></div>
     </div>
-    {error && <p role="alert" className="viber-alert"><AlertTriangle size={18}/>{error}</p>}
+    {error && <p role="alert" className="viber-alert"><AlertTriangle size={18}/>{t(error)}</p>}
     {notice && <p role="status" className="viber-notice"><CheckCircle size={18}/>{notice}</p>}
     {pending && <div className="viber-card viber-pending"><h2>{label("Previous post needs verification", "ယခင် Post ကို စစ်ဆေးရန်")}</h2><p>{label("Check the live Viber channel for this post. Automatic resend is disabled.", "Post ရောက်/မရောက်ကို Viber Channel တွင် စစ်ဆေးပါ။ စနစ်မှ ထပ်မပို့ပါ။")}</p><div className="viber-actions"><button className="viber-secondary" type="button" disabled={Boolean(busy)} onClick={checkPending}>{label("Check result", "ရလဒ်စစ်ရန်")}</button><button className="viber-secondary" type="button" disabled={Boolean(busy)} onClick={() => { if(window.confirm(label("Only continue after checking the Viber channel. Clear this local warning?", "Viber Channel တွင် ကိုယ်တိုင်စစ်ဆေးပြီးမှသာ ဆက်လုပ်ပါ။ သတိပေးချက် ပယ်ဖျက်မလား။"))) rememberPending(""); }}>{label("I checked the channel", "Channel တွင် စစ်ပြီးပါပြီ")}</button></div></div>}
     <div className="viber-grid">
       <div className="viber-card viber-editor">
         <h2>{label("Choose product", "ကုန်ပစ္စည်း ရွေးရန်")}</h2>
         <label className="viber-field"><span>{label("Search by name, code or SKU", "အမည်၊ ကုဒ် သို့မဟုတ် SKU ဖြင့် ရှာရန်")}</span><div className="viber-search"><Search size={18}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={label("Search products", "ကုန်ပစ္စည်း ရှာရန်")} disabled={Boolean(busy)}/></div></label>
-        {catalogError && <p role="alert" className="viber-small">{catalogError}</p>}
+        {catalogError && <p role="alert" className="viber-small">{t(catalogError)}</p>}
         <label className="viber-field"><span>{label("Product", "ကုန်ပစ္စည်း")}</span><select value={productId} disabled={Boolean(busy)} onChange={e=>{setProduct(null);setProductError("");setChecked([]);invalidate();setParams(e.target.value ? {product:e.target.value} : {});}}><option value="">{label("Select a product", "ကုန်ပစ္စည်း ရွေးပါ")}</option>{productId && !products.some(p=>String(p.id)===productId) && <option value={productId}>{product?.name || `P-${productId}`}</option>}{products.map(p=><option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}</select></label>
-        {productError && <p role="alert" className="viber-small">{productError}</p>}
+        {productError && <p role="alert" className="viber-small">{t(productError)}</p>}
         {product && <><div className="viber-list-title"><strong>{label("Sizes and colors", "ဆိုဒ်နှင့် အရောင်")}</strong><small>{checked.length} {label("selected", "ရွေးထားသည်")}</small></div><div className="viber-variants">{product.variants.length===0 && <p>{label("No active variants.", "ရောင်းချနိုင်သော အမျိုးအစား မရှိပါ။")}</p>}{product.variants.map(row=><label key={row.id} className={`viber-variant ${!eligible(row)?"unavailable":""}`}><input type="checkbox" checked={checked.includes(row.id)} disabled={Boolean(busy)||!eligible(row)} onChange={()=>toggle(row.id)}/><div><strong>{row.sku}</strong><div className="viber-small">{row.attributes.map(a=>`${a.name}: ${a.value}`).join(" · ") || label("Standard", "ပုံမှန်")}</div><small>{formatMoney(row.wholesale_price)} {label("MMK/pair", "ကျပ်/ရံ")} · {label("Stock", "လက်ကျန်")}: {row.available}</small></div></label>)}</div></>}
         <label className="viber-field"><span>{label("Pairs per bundle", "တစ်တွဲပါ အရေအတွက် (ရံ)")}</span><input type="number" min="1" max="100" step="1" value={bundle} disabled={Boolean(busy)} onChange={e=>{setBundle(e.target.value);invalidate();}}/></label>
-        <label className="viber-upload"><ImagePlus size={24}/><strong>{label("Upload product photo", "ဖိနပ်ဓာတ်ပုံ ထည့်ရန်")}</strong><small>JPEG / PNG / WebP · 10 MB</small><input type="file" accept="image/jpeg,image/png,image/webp" disabled={Boolean(busy)} onChange={e=>{const file=e.target.files?.[0]||null; if(file?.size>10*1024*1024){setError(label("Choose an image under 10 MB.", "10 MB အောက်ရှိ ဓာတ်ပုံ ရွေးပါ။"));e.target.value="";setPhoto(null);setPhotoUrl("");}else { setPhoto(file);setPhotoUrl(file ? URL.createObjectURL(file) : ""); }}}/>{photo && <span>{photo.name}</span>}</label>
+        <button type="button" className="viber-secondary viber-full" disabled={Boolean(busy)||!product} onClick={() => execute("saved-photo", async () => {
+          try {
+            const data = await getProductPhoto(api, product.id);
+            choosePhoto(new File([data], `P-${product.id}.jpg`, {type:"image/jpeg"}));
+          } catch (err) {
+            setError(err.response?.status === 404
+              ? label("No saved product photo. Add one in Product Catalog.", "သိမ်းထားသော ဓာတ်ပုံ မရှိပါ။ ကုန်ပစ္စည်းစာရင်းတွင် အရင်ထည့်ပါ။")
+              : label("Unable to load the saved photo. Check the connection.", "သိမ်းထားသော ဓာတ်ပုံ ရယူ၍မရပါ။ ချိတ်ဆက်မှု စစ်ဆေးပါ။"));
+          }
+        })}><ImagePlus size={18}/>{label("Use saved product photo", "သိမ်းထားသော ဓာတ်ပုံ အသုံးပြုရန်")}</button>
+        <label className="viber-upload"><ImagePlus size={24}/><strong>{label("Upload product photo", "ဖိနပ်ဓာတ်ပုံ ထည့်ရန်")}</strong><small>JPEG / PNG / WebP · 10 MB</small><input key={productId} type="file" accept="image/jpeg,image/png,image/webp" disabled={Boolean(busy)||!product} onChange={e=>{const file=e.target.files?.[0]||null; if(file && validatePhotoFile(file)){setError(label("Choose a JPEG, PNG or WebP image up to 10 MB.", "10 MB အထိရှိသော JPEG၊ PNG သို့မဟုတ် WebP ဓာတ်ပုံ ရွေးပါ။"));e.target.value="";choosePhoto(null);}else {choosePhoto(file);}}}/>{photo && <span>{photo.name}</span>}</label>
         <button type="button" className="viber-secondary viber-full" disabled={Boolean(busy)||!product||!checked.length||!Number.isInteger(Number(bundle))||Number(bundle)<1||Number(bundle)>100} onClick={makePreview}>{label("Generate caption preview", "ကြော်ငြာစာသား ပြင်ဆင်ရန်")}</button>
       </div>
       <div className="viber-card viber-preview"><h2>{label("Post preview", "မတင်ခင် ကြိုကြည့်ရန်")}</h2>
@@ -200,6 +213,6 @@ function Publisher({ userId }) {
         <p className="viber-small">{label("Publishing is manual. A post does not change any stock or sales records.", "အတည်ပြုမှသာ Post တင်ပါမည်။ အရောင်းစာရင်းနှင့် လက်ကျန် မပြောင်းလဲပါ။")}</p>
       </div>
     </div>
-    <div className="viber-card viber-history"><div className="viber-list-title"><h2>{label("Post history", "တင်ထားသော ကြော်ငြာမှတ်တမ်း")}</h2><button type="button" className="viber-secondary" disabled={Boolean(busy)} onClick={()=>execute("history",loadPosts)}><RefreshCw size={16}/>{label("Refresh", "ပြန်ကြည့်ရန်")}</button></div>{historyError && <p role="alert">{historyError}</p>}{posts.length===0?<p>{label("No posts yet.", "တင်ထားသော Post မရှိသေးပါ။")}</p>:<div className="viber-history-table"><table><thead><tr><th>{label("Product", "ကုန်ပစ္စည်း")}</th><th>{label("Channel", "Channel")}</th><th>{label("Status", "အခြေအနေ")}</th><th>{label("Date", "ရက်စွဲ")}</th></tr></thead><tbody>{posts.map(post=><tr key={post.id}><td><strong>{post.product_code} · {post.product_name}</strong><details><summary>{label("Caption", "ကြော်ငြာစာသား")}</summary><div className="viber-history-caption">{post.caption}</div>{post.detail&&<small>{post.detail}</small>}</details></td><td>{post.channel_name}</td><td><span className={`viber-badge ${post.state.toLowerCase()}`}>{stateLabel(post.state)}</span></td><td>{new Date(post.created_at).toLocaleString()}</td></tr>)}</tbody></table></div>}</div>
+    <div className="viber-card viber-history"><div className="viber-list-title"><h2>{label("Post history", "တင်ထားသော ကြော်ငြာမှတ်တမ်း")}</h2><button type="button" className="viber-secondary" disabled={Boolean(busy)} onClick={()=>execute("history",loadPosts)}><RefreshCw size={16}/>{label("Refresh", "ပြန်ကြည့်ရန်")}</button></div>{historyError && <p role="alert">{t(historyError)}</p>}{posts.length===0?(!historyError && <p>{label("No posts yet.", "တင်ထားသော Post မရှိသေးပါ။")}</p>):<div className="viber-history-table"><table><thead><tr><th>{label("Product", "ကုန်ပစ္စည်း")}</th><th>{label("Channel", "Channel")}</th><th>{label("Status", "အခြေအနေ")}</th><th>{label("Date", "ရက်စွဲ")}</th></tr></thead><tbody>{posts.map(post=><tr key={post.id}><td><strong>{post.product_code} · {post.product_name}</strong><details><summary>{label("Caption", "ကြော်ငြာစာသား")}</summary><div className="viber-history-caption">{post.caption}</div>{post.detail&&<small>{post.detail}</small>}</details></td><td>{post.channel_name}</td><td><span className={`viber-badge ${post.state.toLowerCase()}`}>{stateLabel(post.state)}</span></td><td>{new Date(post.created_at).toLocaleString()}</td></tr>)}</tbody></table></div>}</div>
   </section>;
 }

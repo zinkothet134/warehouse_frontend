@@ -12,11 +12,14 @@ import {
   ChevronUp,
   Layers,
   MessageCircle,
+  Camera,
   Download,
 } from "lucide-react";
 import ActionButtons from "../components/common/ActionButtons";
 import DeleteConfirmModal from "../components/common/DeleteConfirmModal";
 import EditModal from "../components/common/EditModal";
+import ProductPhotoModal from "../components/common/ProductPhotoModal";
+import { useProductThumbnails } from "../libs/useProductThumbnails";
 import { requestPriceList, priceListError, savePriceList } from "../libs/priceListDownload";
 
 export default function Products() {
@@ -82,6 +85,9 @@ export default function Products() {
   const [search, setSearch] = useState("");
   const [refresh, setRefresh] = useState(0);
   const [expandedRowId, setExpandedRowId] = useState(null);
+  const [photoProduct, setPhotoProduct] = useState(null);
+  const [photoRefresh, setPhotoRefresh] = useState(0);
+  const productPhotos = useProductThumbnails(Array.isArray(products) ? products.map(p => p.id) : [], true, photoRefresh);
   const searchPending = search.trim() !== activeSearch;
   const busy = loading || searchPending;
 
@@ -354,9 +360,10 @@ export default function Products() {
                       onClick={() => toggleRow(product.id)}
                     >
                       <td style={styles.td}>
-                        <strong style={{ color: "#0f172a", fontSize: "15px" }}>
-                          {product.name}
-                        </strong>
+                        <div className="catalog-photo-frame">
+                          {productPhotos[product.id] && <img className="catalog-photo-thumb" src={productPhotos[product.id]} alt="" loading="lazy"/>}
+                          <strong style={{ color: "#0f172a", fontSize: "15px" }}>{product.name}</strong>
+                        </div>
                       </td>
                       <td style={styles.td}>{product.brand_name || "—"}</td>
                       <td style={styles.td}>{product.category_name || "—"}</td>
@@ -381,6 +388,7 @@ export default function Products() {
                             onEdit={() => handleEditProduct(product.id)}
                             onDelete={() => confirmDeleteProduct(product)}
                           />
+                          {canPublishViber && <button type="button" style={{...styles.expandBtn, color:"#2563eb", display:"inline-flex", gap:4, alignItems:"center"}} title={label("Manage photo", "ဓာတ်ပုံ ထည့်ရန် / ပြင်ရန်")} aria-label={label("Manage photo", "ဓာတ်ပုံ ထည့်ရန် / ပြင်ရန်")} onClick={e => {e.stopPropagation(); setPhotoProduct(product);}}><Camera size={20}/><span style={{fontSize:12}}>{label("Photo", "ဓာတ်ပုံ")}</span></button>}
                           {canPublishViber && <button type="button" style={{...styles.expandBtn, color:"#6650d8"}} title={label("Publish to Viber", "Viber တွင်တင်ရန်")} aria-label={label("Publish to Viber", "Viber တွင်တင်ရန်")} onClick={e=>{e.stopPropagation();navigate(`/viber?product=${product.id}`);}}><MessageCircle size={20}/></button>}
                           <button style={styles.expandBtn}>
                             {expandedRowId === product.id ? (
@@ -526,6 +534,7 @@ export default function Products() {
       )}
 
       {/* DELETE CONFIRMATION MODAL */}
+      {photoProduct && <ProductPhotoModal key={photoProduct.id} product={photoProduct} onClose={() => setPhotoProduct(null)} onChanged={() => setPhotoRefresh(n => n + 1)}/>}
       <DeleteConfirmModal
         isOpen={deleteModal.isOpen}
         onClose={() => setDeleteModal({ ...deleteModal, isOpen: false })}
