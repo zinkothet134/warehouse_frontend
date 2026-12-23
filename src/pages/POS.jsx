@@ -4,7 +4,7 @@ import api from "../libs/api";
 import { isConnectionProblem, requiresCheckoutReview } from "../libs/connectionStatus";
 import { useConnectionStatus } from "../libs/useConnectionStatus";
 import { jwtDecode } from "jwt-decode";
-import { Search, Package, AlertCircle, Printer, X } from "lucide-react";
+import { Search, Package, Printer, X } from "lucide-react";
 import "../assets/common/POS.css";
 import CutomerInfoModal from "../components/sales/CustomerInfoModal";
 import Toast from "../components/common/Toast";
@@ -12,6 +12,7 @@ import SkuScannerModal from "../components/sales/SkuScannerModal";
 import ReceiptModal from "../components/sales/ReceiptModal";
 import CartDraftsModal from "../components/sales/CartDraftsModal";
 import CustomerAccountPicker from "../components/sales/CustomerAccountPicker";
+import POSProductCard from "../components/sales/POSProductCard";
 import { useProductThumbnails } from "../libs/useProductThumbnails";
 import "../assets/common/ProductPhotos.css";
 
@@ -170,32 +171,6 @@ export default function POS() {
     return "Standard";
   };
 
-  const renderVariantBadges = (variant) => {
-    if (!variant.attributes) return null;
-
-    // If attributes is a JSON Object
-    if (
-      typeof variant.attributes === "object" &&
-      !Array.isArray(variant.attributes)
-    ) {
-      return Object.entries(variant.attributes).map(([key, value]) => (
-        <span key={key} style={styles.variantBadge}>
-          {key.toLowerCase() === "size" ? `Size ${value}` : value}
-        </span>
-      ));
-    }
-    // If attributes is an Array
-    if (Array.isArray(variant.attributes)) {
-      return variant.attributes.map((attr, index) => (
-        <span key={index} style={styles.variantBadge}>
-          {attr.name?.toLowerCase() === "size"
-            ? `Size ${attr.value}`
-            : attr.value}
-        </span>
-      ));
-    }
-    return null;
-  };
   // ------------------------------- //
 
   const executeSearch = (value = search) => {
@@ -819,7 +794,7 @@ export default function POS() {
                 <T text={"Try adjusting your search or scan a different barcode."} /></p>
             </div>
           ) : (
-            <div className="pos-product-grid">
+            <div className={`pos-product-grid ${showProductPhotos ? "pos-grid-with-photos" : "pos-grid-text-only"}`}>
               {!Array.isArray(variants) || variants.length === 0 ? (
                 <div
                   style={{
@@ -832,65 +807,22 @@ export default function POS() {
                   <T text={"No variants available."} /></div>
               ) : (
                 variants.map((v) => {
-                  const stockLevel = v.stock || 0;
-                  const isOutOfStock = stockLevel <= 0;
                   const activePrice =
                     saleMode === "WHOLESALE"
                       ? v.wholesale_price
                       : v.retail_price;
 
                   return (
-                    <button
-                      type="button"
+                    <POSProductCard
                       key={v.id}
-                      className="pos-product-card"
-                      disabled={isOutOfStock || resultsBusy}
-                      style={{
-                        opacity: isOutOfStock ? 0.6 : 1,
-                        cursor: isOutOfStock ? "not-allowed" : "pointer",
-                        border: isOutOfStock
-                          ? "1px solid #e2e8f0"
-                          : "1px solid #bfdbfe",
-                      }}
-                      onClick={() => !isOutOfStock && !resultsBusy && addToCart(v)}
-                    >
-                      {showProductPhotos && productPhotos[v.product] && <img className="pos-product-photo" src={productPhotos[v.product]} alt="" loading="lazy" />}
-                      <div style={styles.cardHeader}>
-                        <div style={styles.productName}>
-                          {v.product_name || "Unknown Product"}
-                        </div>
-                        <div style={styles.skuText}>{v.sku}</div>
-                      </div>
-
-                      {/* DYNAMIC VARIANTS RENDERED HERE */}
-                      <div style={styles.badgeRow}>
-                        {renderVariantBadges(v)}
-                      </div>
-
-                      <div style={styles.cardFooter}>
-                        <div style={styles.price}>
-                          ${formatPrice(activePrice)}
-                        </div>
-
-                        <div
-                          style={
-                            stockLevel > 5
-                              ? styles.stockGood
-                              : stockLevel > 0
-                                ? styles.stockLow
-                                : styles.stockOut
-                          }
-                        >
-                          {stockLevel > 0 ? (
-                            <>
-                              <Package size={14} /> {stockLevel} <T text={"in stock"} /></>
-                          ) : (
-                            <>
-                              <AlertCircle size={14} /> <T text={"Out of stock"} /></>
-                          )}
-                        </div>
-                      </div>
-                    </button>
+                      variant={v}
+                      price={`$${formatPrice(activePrice)}`}
+                      photo={productPhotos[v.product]}
+                      showPhoto={showProductPhotos}
+                      busy={resultsBusy}
+                      onSelect={addToCart}
+                      t={t}
+                    />
                   );
                 })
               )}
@@ -1316,85 +1248,6 @@ const styles = {
     color: "#0f172a",
   },
   emptyStateText: { margin: 0, fontSize: "14px", color: "#64748b" },
-  cardHeader: {
-    display: "flex",
-    flexDirection: "column",
-    gap: "4px",
-    minWidth: 0,
-    width: "100%",
-  },
-  productName: {
-    fontSize: "17px",
-    fontWeight: "700",
-    color: "#0f172a",
-    lineHeight: 1.5,
-    overflowWrap: "anywhere",
-  },
-  skuText: {
-    fontSize: "11px",
-    color: "#64748b",
-    fontFamily: "monospace",
-    fontWeight: "500",
-    lineHeight: 1.4,
-    overflowWrap: "anywhere",
-  },
-  badgeRow: { display: "flex", gap: "6px", flexWrap: "wrap" },
-  variantBadge: {
-    background: "#f1f5f9",
-    color: "#475569",
-    padding: "3px 6px",
-    borderRadius: "6px",
-    fontSize: "12px",
-    fontWeight: "600",
-  },
-  cardFooter: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    flexWrap: "wrap",
-    gap: "8px",
-    marginTop: "auto",
-    paddingTop: "3px",
-  },
-  price: {
-    fontSize: "16px",
-    fontWeight: "800",
-    color: "#2563eb",
-    letterSpacing: "-0.5px",
-  },
-  stockGood: {
-    display: "flex",
-    alignItems: "center",
-    gap: "4px",
-    background: "#dcfce7",
-    color: "#166534",
-    padding: "3px 6px",
-    borderRadius: "20px",
-    fontSize: "12px",
-    fontWeight: "700",
-  },
-  stockLow: {
-    display: "flex",
-    alignItems: "center",
-    gap: "4px",
-    background: "#fef08a",
-    color: "#854d0e",
-    padding: "3px 6px",
-    borderRadius: "20px",
-    fontSize: "12px",
-    fontWeight: "700",
-  },
-  stockOut: {
-    display: "flex",
-    alignItems: "center",
-    gap: "4px",
-    background: "#fee2e2",
-    color: "#991b1b",
-    padding: "3px 6px",
-    borderRadius: "20px",
-    fontSize: "12px",
-    fontWeight: "700",
-  },
   saleModeLabel: { color: "#2563eb", fontSize: "14px" },
   emptyCart: {
     textAlign: "center",
