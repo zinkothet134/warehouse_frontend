@@ -4,6 +4,7 @@ import { ClipboardCheck, Download, FileSpreadsheet, Search, RefreshCw, Upload, P
 import api from '../libs/api';
 import { useLanguage } from '../i18n/LanguageContext';
 import '../assets/common/BulkStockImport.css';
+import { MAX_STOCK_IMPORT_ROWS, PRICE_FIELDS, toggleDisplayedSelection, normalizeCatalogPrice } from '../libs/bulkStockSelection';
 
 const base = 'inventory/bulk-import/';
 const money = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
@@ -43,6 +44,8 @@ function ImportWorkspace({ admin }) {
   const [search, setSearch] = useState('');
   const [results, setResults] = useState([]);
   const [selected, setSelected] = useState([]);
+  const [editing, setEditing] = useState(null);
+  const [priceError, setPriceError] = useState('');
   const [pasted, setPasted] = useState('');
   const [review, setReview] = useState(null);
   const [approved, setApproved] = useState(false);
@@ -84,18 +87,81 @@ function ImportWorkspace({ admin }) {
     setBatches(old => [data, ...old.filter(x => x.id !== data.id)].slice(0, 100));
   };
   const invalidate = () => { setReview(null); setApproved(false); };
-  const toggle = r => { setSelected(old => old.some(x => x.id === r.id) ? old.filter(x => x.id !== r.id) : [...old, r]); invalidate(); };
-  const codes = pasted.split(/\r?\n|\t|,/).map(s => s.trim()).filter(Boolean);
-  const doSearch = () => run('search', async () => {
-    const { data } = await api.get(base + 'catalog/', { params: { search } }); setResults(data);
-  });
-  const doReview = () => run('review', async () => {
-    invalidate();
-    const { data } = await api.post(base + 'review/', { location_id: Number(location), variant_ids: selected.map(x => x.id), skus: [...new Set(codes)] });
-    setReview(data);
-  });
+  const codes = [...new Set(pasted.split(/\r?\n|\t|,/).map(s => s.trim()).filter(Boolean))];
+  const selectedIds = new Set(selected.map(r => r.id));
+  const allDisplayed = results.length > 0 && results.every(r => selectedIds.has(r.id));
+  const selectionLimit = selected.length + codes.length > MAX_STOCK_IMPORT_ROWS;
+  const toggleRows = rows => {
+    if (busy || editing) return;
+    try {
+      setSelected(toggleDisplayedSelection(selected, rows, codes.length));
+      setError('');
+      invalidate();
+    } catch {
+      setError(tr('Choose at most 500 SKUs per batch, including pasted codes. Remove some selections first.', 'ကူးထည့်ထားသော SKU များအပါအဝင် စာရင်းတစ်ခုတွင် SKU ၅၀၀ အထိသာ ရွေးနိုင်ပါသည်။ ရွေးထားသော SKU အချို့ကို အရင်ဖြုတ်ပါ။'));
+    }
+  };
+  const toggle = r => toggleRows([r]);
+  const clearSelected = () => { setSelected([]); setError(''); invalidate(); };
+  const doSearch = () => {
+    if (editing) return;
+    run('search', async () => {
+      const { data } = await api.get(base + 'catalog/', { params: { search } }); setResults(data);
+    });
+  };
+  const doReview = () => {
+    if (editing || selectionLimit) return;
+    run('review', async () => {
+      invalidate();
+      const { data } = await api.post(base + 'review/', { location_id: Number(location), variant_ids: selected.map(x => x.id), skus: codes });
+      setReview(data);
+    });
+  };
+  const beginPriceEdit = (r, scope) => {
+    if (busy || editing) return;
+    const original = Object.fromEntries(PRICE_FIELDS.map(k => [k, String(r[k])]));
+    setApproved(false);
+    setPriceError(''); setError(''); setNotice('');
+    setEditing({ id: r.id, sku: r.sku, scope, original, values: { ...original } });
+  };
+  const cancelPriceEdit = () => { setEditing(null); setPriceError(''); invalidate(); };
+  const savePriceEdit = () => {
+    if (!editing || busy) return;
+    const prices = Object.fromEntries(PRICE_FIELDS.map(k => [k, normalizeCatalogPrice(editing.values[k])]));
+    if (Object.values(prices).some(v => v === null)) {
+      setPriceError(tr('Use amounts from 0 to 99,999,999.99, with at most 2 decimal places.', 'ဈေးနှုန်းကို ၀ မှ ၉၉,၉၉၉,၉၉၉.၉၉ အထိသာ ဒသမ ၂ နေရာဖြင့် ဖြည့်ပါ။'));
+      return;
+    }
+    if (PRICE_FIELDS.every(k => Number(prices[k]) === Number(editing.original[k]))) {
+      cancelPriceEdit(); return;
+    }
+    const warning = Number(prices.wholesale_price) === 0 || Number(prices.retail_price) === 0 ||
+      Number(prices.wholesale_price) < Number(prices.cost_price) || Number(prices.retail_price) < Number(prices.cost_price)
+      ? '\n\n' + tr('Check carefully: a selling price is zero or below cost.', 'သတိပြုပါ။ ရောင်းဈေးတစ်ခုသည် သုည သို့မဟုတ် ဝယ်ဈေးထက် နည်းနေပါသည်။') : '';
+    if (!window.confirm(tr(
+      'Save these prices to the product catalog now? Future sales will use the updated catalog prices. Unposted stock imports approved at the old prices may need a new approval.',
+      'ဤဈေးနှုန်းများကို ပစ္စည်းစာရင်းတွင် ယခုသိမ်းမလား။ နောက်ဆက်တွဲ အရောင်းများတွင် ဈေးနှုန်းအသစ် အသုံးပြုမည်။ ဈေးနှုန်းဟောင်းဖြင့် အတည်ပြုထားသော လက်ကျန်စာရင်းများကို ပြန်လည်အတည်ပြုရန် လိုနိုင်ပါသည်။'
+    ) + warning)) return;
+    setPriceError('');
+    run('price', async () => {
+      try {
+        const { data } = await api.post(base + 'catalog/' + editing.id + '/prices/', {
+          expected_sku: editing.sku, expected_prices: editing.original, prices, confirmed: true,
+        });
+        setResults(old => old.map(r => r.id === data.id ? data : r));
+        setSelected(old => old.map(r => r.id === data.id ? data : r));
+        cancelPriceEdit();
+        setNotice(tr('Catalog prices saved. Review product prices again before approving the stock batch.', 'ပစ္စည်းဈေးနှုန်းများ သိမ်းပြီးပါပြီ။ ကုန်လက်ကျန် အတည်မပြုမီ ဈေးနှုန်းစာရင်း ပြန်စစ်ပါ။'));
+      } catch (e) {
+        setPriceError(errorMessage(e, tr('Could not save prices. Cancel and refresh the catalog before retrying.', 'ဈေးနှုန်း မသိမ်းနိုင်ပါ။ ပယ်ဖျက်၍ ပစ္စည်းစာရင်း ပြန်ယူပြီး ထပ်စမ်းပါ။')));
+        // Any uncertainty or concurrent change must invalidate an earlier review.
+        // Keep the editor visible until cancelled or saved.
+        setApproved(false);
+      }
+    });
+  };
   const doApprove = () => {
-    if (!review || !approved || !reference.trim()) return;
+    if (editing || !review || !approved || !reference.trim()) return;
     run('approve', async () => {
       const { data } = await api.post(base + 'batches/', { reference, mode, location_id: Number(location),
         variant_ids: review.rows.map(x => x.id), review_version: review.review_version, confirmed: true });
@@ -137,10 +203,30 @@ function ImportWorkspace({ admin }) {
     sku: 'SKU', product: tr('Product / variant', 'ပစ္စည်း / အမျိုးအစား'), cost: tr('Cost (MMK)', 'ဝယ်ဈေး (ကျပ်)'),
     wholesale: tr('Wholesale (MMK)', 'လက်ကား (ကျပ်)'), retail: tr('Retail (MMK)', 'လက်လီ (ကျပ်)'),
   };
-  const priceTable = (rows, choose = false) => <div className="bsi-scroll"><table>
-    <thead><tr>{choose && <th>{tr('Select','ရွေးရန်')}</th>}<th>{labels.sku}</th><th>{labels.product}</th>{admin && <th>{labels.cost}</th>}<th>{labels.wholesale}</th><th>{labels.retail}</th></tr></thead>
-    <tbody>{rows.map(r => <tr key={r.id}>{choose && <td><input type="checkbox" aria-label={r.sku} checked={selected.some(x => x.id === r.id)} disabled={!!busy} onChange={() => toggle(r)} /></td>}<td className="bsi-sku">{r.sku}</td><td>{r.product}<small>{r.variant}</small></td>{admin && <td>{money(r.cost_price)}</td>}<td>{money(r.wholesale_price)}</td><td>{money(r.retail_price)}</td></tr>)}</tbody>
-  </table></div>;
+  const priceTable = (rows, choose = false, editable = false) => {
+    const scope = choose ? 'catalog' : 'review';
+    const active = r => editing?.id === r.id && editing.scope === scope;
+    const cellPrice = (r, key, label) => active(r)
+      ? <input className="bsi-price-input" type="text" inputMode="decimal" maxLength={16}
+          aria-label={label + ' · ' + r.sku} disabled={!!busy} value={editing.values[key]}
+          onChange={e => { const value = e.target.value; setEditing(old => ({ ...old, values: { ...old.values, [key]: value } })); setPriceError(''); }} />
+      : money(r[key]);
+    return <div className="bsi-scroll"><table className={editable ? 'bsi-price-table' : undefined}>
+      <thead><tr>{choose && <th>{tr('Select','ရွေးရန်')}</th>}<th>{labels.sku}</th><th>{labels.product}</th>{admin && <th>{labels.cost}</th>}<th>{labels.wholesale}</th><th>{labels.retail}</th>{editable && <th>{tr('Price action','ဈေးနှုန်းပြင်ရန်')}</th>}</tr></thead>
+      <tbody>{rows.map(r => <tr key={r.id} className={active(r) ? 'bsi-price-editing' : undefined}>
+        {choose && <td><input type="checkbox" aria-label={r.sku} checked={selectedIds.has(r.id)} disabled={!!busy || !!editing} onChange={() => toggle(r)} /></td>}
+        <td className="bsi-sku">{r.sku}</td><td>{r.product}<small>{r.variant}</small></td>
+        {admin && <td>{cellPrice(r, 'cost_price', labels.cost)}</td>}
+        <td>{cellPrice(r, 'wholesale_price', labels.wholesale)}</td>
+        <td>{cellPrice(r, 'retail_price', labels.retail)}</td>
+        {editable && <td>{active(r) ? <div className="bsi-price-actions">
+          <button type="button" className="bsi-primary" disabled={!!busy} onClick={savePriceEdit}>{tr('Save','သိမ်းရန်')}</button>
+          <button type="button" disabled={!!busy} onClick={cancelPriceEdit}>{tr('Cancel','မသိမ်းဘဲပိတ်ရန်')}</button>
+          {priceError && <span className="bsi-row-error" role="alert">{priceError}</span>}
+        </div> : <button type="button" disabled={!!busy || !!editing} onClick={() => beginPriceEdit(r, scope)}>{tr('Edit prices','ဈေးနှုန်းပြင်ရန်')}</button>}</td>}
+      </tr>)}</tbody>
+    </table></div>;
+  };
   const diff = batch?.preview_rows || [];
   const before = diff.reduce((s, r) => s + r.before, 0);
   const after = diff.reduce((s, r) => s + r.after, 0);
@@ -148,8 +234,8 @@ function ImportWorkspace({ admin }) {
   return <main className="bsi-page">
     <header className="bsi-heading"><div className="bsi-heading-icon"><ClipboardCheck size={27} /></div><div><h1>{tr('Bulk Stock Import', 'ကုန်လက်ကျန် အစုလိုက်သွင်းရန်')}</h1><p>{tr('Approve products and prices, then import quantities into inventory.', 'ပစ္စည်းနှင့် ဈေးနှုန်းအတည်ပြုပြီး Excel သို့မဟုတ် CSV ဖြင့် လက်ကျန်သွင်းပါ။')}</p></div></header>
     <nav className="bsi-tabs">
-      <button type="button" disabled={!!busy} className={tab === 'batches' ? 'active' : ''} onClick={() => { setTab('batches'); setBatch(null); setError(''); resetUpload(); }}><FileSpreadsheet size={18} />{tr('Imports & history', 'စာရင်းနှင့် မှတ်တမ်း')}</button>
-      {admin && <button type="button" disabled={!!busy} className={tab === 'approve' ? 'active' : ''} onClick={() => { setTab('approve'); setError(''); setNotice(''); }}><Plus size={18} />{tr('New approval', 'စာရင်းအသစ် အတည်ပြုရန်')}</button>}
+      <button type="button" disabled={!!busy || !!editing} className={tab === 'batches' ? 'active' : ''} onClick={() => { setTab('batches'); setBatch(null); setError(''); resetUpload(); }}><FileSpreadsheet size={18} />{tr('Imports & history', 'စာရင်းနှင့် မှတ်တမ်း')}</button>
+      {admin && <button type="button" disabled={!!busy || !!editing} className={tab === 'approve' ? 'active' : ''} onClick={() => { setTab('approve'); setError(''); setNotice(''); }}><Plus size={18} />{tr('New approval', 'စာရင်းအသစ် အတည်ပြုရန်')}</button>}
     </nav>
     {error && <div className="bsi-error" role="alert">{error}</div>}
     {notice && <div className="bsi-notice" role="status"><CheckCircle2 size={19} />{notice}</div>}
@@ -159,26 +245,41 @@ function ImportWorkspace({ admin }) {
       <section className="bsi-card">
         <h2>{tr('Batch details', 'စာရင်းအချက်အလက်')}</h2>
         <div className="bsi-fields">
-          <label>{tr('Unique reference', 'စာရင်းအမှတ်')}<input maxLength={80} value={reference} disabled={!!busy} placeholder="GRN-2026-001" onChange={e => setReference(e.target.value)} /></label>
-          <label>{tr('Warehouse / shop', 'ဂိုဒေါင် / ဆိုင်')}<select value={location} disabled={!!busy} onChange={e => { setLocation(e.target.value); invalidate(); }}><option value="">{tr('Select location', 'နေရာရွေးပါ')}</option>{warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
-          <label>{tr('Stock operation', 'လက်ကျန်သွင်းနည်း')}<select value={mode} disabled={!!busy} onChange={e => { setMode(e.target.value); setApproved(false); }}><option value="RECEIVE">{modeLabel('RECEIVE', tr)}</option><option value="COUNT">{modeLabel('COUNT', tr)}</option></select></label>
+          <label>{tr('Unique reference', 'စာရင်းအမှတ်')}<input maxLength={80} value={reference} disabled={!!busy || !!editing} placeholder="GRN-2026-001" onChange={e => setReference(e.target.value)} /></label>
+          <label>{tr('Warehouse / shop', 'ဂိုဒေါင် / ဆိုင်')}<select value={location} disabled={!!busy || !!editing} onChange={e => { setLocation(e.target.value); invalidate(); }}><option value="">{tr('Select location', 'နေရာရွေးပါ')}</option>{warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
+          <label>{tr('Stock operation', 'လက်ကျန်သွင်းနည်း')}<select value={mode} disabled={!!busy || !!editing} onChange={e => { setMode(e.target.value); setApproved(false); }}><option value="RECEIVE">{modeLabel('RECEIVE', tr)}</option><option value="COUNT">{modeLabel('COUNT', tr)}</option></select></label>
         </div>
         <div className={mode === 'COUNT' ? 'bsi-warning' : 'bsi-hint'}>{mode === 'COUNT' ? tr('Replaces the listed SKU quantities. An admin must approve the counted quantities after upload. Pause sales and stock changes for those SKUs while counting.', 'စာရင်းပါ SKU များ၏ လက်ကျန်ကို အစားထိုးမည်။ ရေတွက်ထားသော အရေအတွက်ကို Admin က ထပ်မံအတည်ပြုရမည်။ ရေတွက်စဉ် ထိုပစ္စည်းများ၏ အရောင်းနှင့် လက်ကျန်အပြောင်းအလဲများ ရပ်ထားပါ။') : tr('Adds received pairs to the current stock. The warehouse uploader can post after validation.', 'လက်ရှိလက်ကျန်တွင် ကုန်အသစ် အရေအတွက် ပေါင်းထည့်မည်။ ဖိုင်သွင်းသည့် ဝန်ထမ်းက စစ်ဆေးပြီး သွင်းနိုင်သည်။')}</div>
       </section>
       <section className="bsi-card">
         <h2>{tr('Select existing SKUs', 'ရှိပြီးသား SKU များ ရွေးရန်')}</h2>
-        <form className="bsi-toolbar" onSubmit={e => { e.preventDefault(); doSearch(); }}><input aria-label="Search catalog" value={search} disabled={!!busy} onChange={e => setSearch(e.target.value)} placeholder={tr('Search by SKU, product, brand or P-code', 'SKU၊ အမည်၊ အမှတ်တံဆိပ်၊ P-code ဖြင့် ရှာပါ')} /><button disabled={!!busy}><Search size={17} />{tr('Search', 'ရှာရန်')}</button></form>
-        {results.length > 0 && priceTable(results, true)}
-        <div className="bsi-selected">{selected.map(r => <button type="button" className="bsi-chip" key={r.id} disabled={!!busy} onClick={() => toggle(r)}>{r.sku}<X size={14} /></button>)}</div>
-        <label className="bsi-paste">{tr('Or paste SKU codes (one per line)', 'သို့မဟုတ် SKU ကုဒ်များ တစ်ကြောင်းစီ ကူးထည့်ပါ')}<textarea rows={3} value={pasted} disabled={!!busy} onChange={e => { setPasted(e.target.value); invalidate(); }} placeholder="IND-FOO-001" /></label>
-        <footer className="bsi-actions"><span>{selected.length} {tr('selected', 'ရွေးထားသည်')} · {codes.length} {tr('pasted', 'ကူးထည့်ထားသည်')}</span><button className="bsi-primary" disabled={!!busy || !location || !selected.length && !codes.length} onClick={doReview}>{tr('Review product prices', 'ဈေးနှုန်းစာရင်း စစ်ဆေးရန်')}</button></footer>
+        <form className="bsi-toolbar" onSubmit={e => { e.preventDefault(); doSearch(); }}><input aria-label="Search catalog" value={search} disabled={!!busy || !!editing} onChange={e => setSearch(e.target.value)} placeholder={tr('Search by SKU, product, brand or P-code', 'SKU၊ အမည်၊ အမှတ်တံဆိပ်၊ P-code ဖြင့် ရှာပါ')} /><button disabled={!!busy || !!editing}><Search size={17} />{tr('Search', 'ရှာရန်')}</button></form>
+        {results.length > 0 && <>
+          <div className="bsi-actions bsi-start">
+            <button type="button" disabled={!!busy || !!editing} onClick={() => toggleRows(results)}>
+              {allDisplayed ? tr('Deselect displayed SKUs','မြင်ရသော SKU များ ရွေးချယ်မှုဖြုတ်ရန်') : tr('Select all displayed SKUs','မြင်ရသော SKU အားလုံး ရွေးရန်')}
+            </button>
+            {selected.length > 0 && <button type="button" disabled={!!busy || !!editing} onClick={clearSelected}>{tr('Clear all selections','ရွေးထားသမျှ ဖြုတ်ရန်')}</button>}
+            <span className="bsi-muted">{results.length} {tr('displayed (up to 100 per search)', 'ပြထားသည် (တစ်ကြိမ်လျှင် ၁၀၀ အထိ)')}</span>
+          </div>
+          <p>{tr('Edit and save the cost, wholesale or retail price for a SKU directly here. Saving updates the product catalog, not stock quantities.', 'လိုအပ်သည့် SKU ၏ ဝယ်ဈေး၊ လက်ကားဈေးနှင့် လက်လီဈေးကို ဤနေရာတွင် ပြင်၍ သိမ်းနိုင်ပါသည်။ ပစ္စည်းဈေးနှုန်းသာ ပြောင်းမည်၊ လက်ကျန် မပြောင်းပါ။')}</p>
+          {priceTable(results, true, true)}
+        </>}
+        {!results.length && selected.length > 0 && <div className="bsi-actions bsi-start"><button type="button" disabled={!!busy || !!editing} onClick={clearSelected}>{tr('Clear all selections','ရွေးထားသမျှ ဖြုတ်ရန်')}</button></div>}
+        {selected.length > 0 && <details open={selected.length <= 12 ? true : undefined}>
+          <summary>{selected.length} {tr('selected SKUs','ရွေးထားသော SKU များ')}</summary>
+          <div className="bsi-selected">{selected.map(r => <button type="button" className="bsi-chip" key={r.id} disabled={!!busy || !!editing} onClick={() => toggle(r)}>{r.sku}<X size={14} /></button>)}</div>
+        </details>}
+        <label className="bsi-paste">{tr('Or paste SKU codes (one per line)', 'သို့မဟုတ် SKU ကုဒ်များ တစ်ကြောင်းစီ ကူးထည့်ပါ')}<textarea rows={3} value={pasted} disabled={!!busy || !!editing} onChange={e => { setPasted(e.target.value); invalidate(); }} placeholder="IND-FOO-001" /></label>
+        {selectionLimit && <div className="bsi-warning" role="alert">{tr('Max 500 selected and pasted SKUs per batch. Remove some before reviewing.','စာရင်းတစ်ခုတွင် ရွေးထားသောနှင့် ကူးထည့်ထားသော SKU စုစုပေါင်း ၅၀၀ အထိသာ ရပါသည်။')}</div>}
+        <footer className="bsi-actions"><span>{selected.length} {tr('selected', 'ရွေးထားသည်')} · {codes.length} {tr('pasted', 'ကူးထည့်ထားသည်')}</span><button className="bsi-primary" disabled={!!busy || !!editing || selectionLimit || !location || (!selected.length && !codes.length)} onClick={doReview}>{tr('Review product prices', 'ဈေးနှုန်းစာရင်း စစ်ဆေးရန်')}</button></footer>
       </section>
       {review && <section className="bsi-card">
         <h2>{tr('Admin review', 'စီမံသူ စစ်ဆေးအတည်ပြုရန်')} · {review.rows.length} SKU</h2>
-        <p>{tr('Check wholesale, retail and cost prices. This import does not edit catalog prices; correct them in Products before approving if needed.', 'လက်ကားဈေး၊ လက်လီဈေးနှင့် ဝယ်ဈေး စစ်ဆေးပါ။ ဤစာရင်းမှ ဈေးနှုန်းများ မပြင်ပါ။ လိုအပ်ပါက ပစ္စည်းစာရင်းတွင် ဈေးနှုန်းပြင်ပြီးမှ အတည်ပြုပါ။')}</p>
-        {priceTable(review.rows)}
-        <label className="bsi-check"><input type="checkbox" disabled={!!busy} checked={approved} onChange={e => setApproved(e.target.checked)} />{tr('I approve these products, prices, selected warehouse and stock operation.', 'ပစ္စည်း၊ ဈေးနှုန်း၊ ရွေးထားသော နေရာနှင့် သွင်းနည်းတို့ကို အတည်ပြုပါသည်။')}</label>
-        <button className="bsi-primary" disabled={!!busy || !approved || !reference.trim()} onClick={doApprove}><CheckCircle2 size={18} />{tr('Approve batch', 'စာရင်း အတည်ပြုရန်')}</button>
+        <p>{tr('Check wholesale, retail and cost prices. Edit any incorrect price here, save it to the catalog and review again before approving.', 'လက်ကားဈေး၊ လက်လီဈေးနှင့် ဝယ်ဈေး စစ်ဆေးပါ။ မှားနေသော ဈေးနှုန်းများကို ဤနေရာတွင် ပြင်၍ သိမ်းပြီး အတည်မပြုမီ ပြန်စစ်ပါ။')}</p>
+        {priceTable(review.rows, false, true)}
+        <label className="bsi-check"><input type="checkbox" disabled={!!busy || !!editing} checked={approved} onChange={e => setApproved(e.target.checked)} />{tr('I approve these products, prices, selected warehouse and stock operation.', 'ပစ္စည်း၊ ဈေးနှုန်း၊ ရွေးထားသော နေရာနှင့် သွင်းနည်းတို့ကို အတည်ပြုပါသည်။')}</label>
+        <button className="bsi-primary" disabled={!!busy || !!editing || !approved || !reference.trim()} onClick={doApprove}><CheckCircle2 size={18} />{tr('Approve batch', 'စာရင်း အတည်ပြုရန်')}</button>
       </section>}
     </div>}
 

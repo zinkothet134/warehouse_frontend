@@ -31,3 +31,19 @@ html[lang="my"] .bsi-page .bsi-heading h1 {
 html[lang="my"] .bsi-page .bsi-heading p {
   line-height: 1.85;
 }
+
+/* Inline catalog price editing is scoped to the SKU selection/review tables. */
+.bsi-page .bsi-price-table { min-width: 830px; }
+.bsi-page .bsi-price-table td:nth-last-child(-n+4) { min-width: 105px; }
+.bsi-page .bsi-price-table td:last-child { min-width: 132px; }
+.bsi-page .bsi-price-table .bsi-price-input {
+  min-width: 98px;
+  width: 100%;
+  padding: 9px;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  background: #fff;
+}
+.bsi-price-editing { background: #f4f6ff; }
+.bsi-price-actions { display: flex; flex-direction: column; align-items: stretch; gap: 5px; }
+.bsi-row-error { font-size: 12px; color: #a62536; overflow-wrap: anywhere; max-width: 185px; }
