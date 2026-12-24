@@ -1,7 +1,8 @@
-import { T, useT } from "../../i18n/LanguageContext";
+import { T, useT, useLanguage } from "../../i18n/LanguageContext";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Camera, CheckCircle2, Minus, Plus, Search, X } from "lucide-react";
 import api from "../../libs/api";
+import { fetchAllRows, exactScannedVariant } from "../../libs/catalogPagination.js";
 
 export default function SkuScannerModal({
   isOpen,
@@ -10,9 +11,11 @@ export default function SkuScannerModal({
   onAddToCart,
 }) {
   const t = useT();
+  const { language } = useLanguage();
   const videoRef = useRef(null);
   const scannerControlsRef = useRef(null);
   const isLookingUpRef = useRef(false);
+  const lookupRequest = useRef(null);
 
   const [scannedVariant, setScannedVariant] = useState(null);
   const [saleMode, setSaleMode] = useState(initialSaleMode);
@@ -30,7 +33,10 @@ export default function SkuScannerModal({
 
   const resetScanner = useCallback(() => {
     stopScanner();
+    lookupRequest.current?.abort();
+    lookupRequest.current = null;
     isLookingUpRef.current = false;
+    setIsSearching(false);
     setScannedVariant(null);
     setQuantity(1);
     setManualSku("");
@@ -43,46 +49,44 @@ export default function SkuScannerModal({
 
       if (!cleanSku || isLookingUpRef.current) return;
 
+      const controller = new AbortController();
+      lookupRequest.current = controller;
       isLookingUpRef.current = true;
       setError("");
       setIsSearching(true);
       stopScanner();
 
       try {
-        const response = await api.get(
-          `products/variants/?search=${encodeURIComponent(cleanSku)}`,
-        );
-
-        const results = response.data.results || response.data || [];
-
-        const exactVariant = results.find(
-          (item) =>
-            item.sku?.trim().toLowerCase() === cleanSku.trim().toLowerCase(),
-        );
-
-        const variant = exactVariant || results[0];
+        const results = await fetchAllRows(api, "products/variants/", { params: { search: cleanSku }, signal: controller.signal });
+        if (controller.signal.aborted) return;
+        const variant = exactScannedVariant(results, cleanSku);
 
         if (!variant) {
-          setError(`No product found for SKU: ${cleanSku}`);
+          setError(language === "my" ? `SKU သို့မဟုတ် ဘားကုဒ် အတိအကျ မတွေ့ပါ: ${cleanSku}` : `No unique exact SKU or barcode found: ${cleanSku}`);
           return;
         }
 
         if ((variant.stock || 0) <= 0) {
-          setError(`${variant.product_name} is out of stock.`);
+          setError(language === "my" ? `${variant.product_name} လက်ကျန်မရှိပါ။` : `${variant.product_name} is out of stock.`);
           return;
         }
 
         setScannedVariant(variant);
         setQuantity(1);
       } catch (err) {
-        console.error("Scanner SKU lookup failed:", err);
-        setError("Unable to find this SKU. Please try again.");
+        if (!controller.signal.aborted) {
+          console.error("Scanner SKU lookup failed:", err);
+          setError(language === "my" ? "SKU စာရင်း အပြည့်အစုံ မရနိုင်ပါ။ ပြန်ကြိုးစားပါ။" : "Unable to load all matching SKUs. Please try again.");
+        }
       } finally {
-        setIsSearching(false);
-        isLookingUpRef.current = false;
+        if (lookupRequest.current === controller) {
+          lookupRequest.current = null;
+          setIsSearching(false);
+          isLookingUpRef.current = false;
+        }
       }
     },
-    [stopScanner],
+    [stopScanner, language],
   );
 
   useEffect(() => {
@@ -92,12 +96,18 @@ export default function SkuScannerModal({
     }
 
     setSaleMode(initialSaleMode);
+    setIsSearching(false);
     setScannedVariant(null);
     setQuantity(1);
     setManualSku("");
     setError("");
 
-    return () => stopScanner();
+    return () => {
+      lookupRequest.current?.abort();
+      lookupRequest.current = null;
+      isLookingUpRef.current = false;
+      stopScanner();
+    };
   }, [isOpen, initialSaleMode, stopScanner]);
 
   useEffect(() => {

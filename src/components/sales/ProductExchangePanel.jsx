@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import api from "../../libs/api";
-import { useT } from "../../i18n/LanguageContext";
+import { fetchAllRows } from "../../libs/catalogPagination.js";
+import { useT, useLanguage } from "../../i18n/LanguageContext";
 
 const field = {width:"100%",padding:10,border:"1px solid #cbd5e1",borderRadius:7,boxSizing:"border-box",background:"white",color:"#0f172a"};
 const btn = {padding:"10px 16px",border:0,borderRadius:7,background:"#2563eb",color:"white",cursor:"pointer"};
@@ -11,24 +12,25 @@ const methodLabels={CASH:"Cash",BANK:"Bank",KPAY:"KPay",AYA_PAY:"AYA Pay"};
 
 function ReplacementPicker({path, row, selected, onChoose, disabled}) {
   const t=useT();
+  const {language}=useLanguage();
   const [search,setSearch]=useState("");
   const [result,setResult]=useState([]);
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState("");
-  const [more,setMore]=useState(false);
+  const [retry,setRetry]=useState(0);
   useEffect(()=>{
     let alive=true; const controller=new AbortController();
-    setLoading(true);setError("");setResult([]);setMore(false);
-    const timer=setTimeout(()=>api.get(`${path}returns/${row.id}/exchange-options/`,{params:{search:search.trim()},signal:controller.signal}).then(({data})=>{if(alive){setResult(data.results);setMore(data.more);}}).catch(e=>{if(alive)setError(describe(e));}).finally(()=>{if(alive)setLoading(false);}),300);
+    setLoading(true);setError("");setResult([]);
+    const timer=setTimeout(()=>fetchAllRows(api,`${path}returns/${row.id}/exchange-options/`,{params:{search:search.trim()},signal:controller.signal,key:"stock_id"}).then(data=>{if(alive)setResult(data);}).catch(()=>{if(alive)setError(true);}).finally(()=>{if(alive)setLoading(false);}),300);
     return ()=>{alive=false;clearTimeout(timer);controller.abort();};
-  },[path,row.id,search]);
+  },[path,row.id,search,retry]);
   return <div style={{display:"grid",gap:8}}>
     <input aria-label={t("Search replacement footwear")} style={field} disabled={disabled} value={search} placeholder={t("Search replacement footwear")} onChange={e=>setSearch(e.target.value)}/>
-    {error&&<p role="alert">{error}</p>}
-    {loading?<small>{t("Loading...")}</small>:<>
+    {error&&<p role="alert">{language==="my"?"လဲလှယ်နိုင်သော ပစ္စည်းစာရင်း အပြည့်အစုံ မရနိုင်ပါ။":"Unable to load all eligible replacements."} <button type="button" onClick={()=>setRetry(n=>n+1)}>{t("Retry")}</button></p>}
+    {loading?<small>{t("Loading...")}</small>:error?null:<>
       {!result.length&&<small>{t("No eligible replacement stock. Try another SKU or product name.")}</small>}
       {result.map(s=><button key={s.stock_id} type="button" disabled={disabled} onClick={()=>onChoose(s)} style={{...field,textAlign:"left",borderColor:selected?.stock_id===s.stock_id?"#2563eb":"#cbd5e1",background:selected?.stock_id===s.stock_id?"#eff6ff":"white"}}>{s.name} · {s.sku} · {s.location}<br/>{money(cents(s.unit_price))} / {t("Qty")} · {s.available} {t("in stock")}</button>)}
-      {more&&<small>{t("More matches exist. Narrow your search.")}</small>}
+      <small role="status">{result.length} {language==="my"?"လဲလှယ်ရန် ကိုက်ညီသော လက်ကျန်":"eligible stock options"}</small>
     </>}
   </div>;
 }

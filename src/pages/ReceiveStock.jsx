@@ -3,6 +3,7 @@ import { ArrowDownUp, Search } from "lucide-react";
 import React, { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../libs/api";
+import { fetchAllRows } from "../libs/catalogPagination.js";
 
 
 // Keep the same product-name resolution as the Purchase Order selector.
@@ -68,97 +69,89 @@ export default function ReceiveStock() {
 
   // --- FORM STATUS STATES ---
   const [loading, setLoading] = useState(true);
+  const [catalogLoadFailed, setCatalogLoadFailed] = useState(false);
+  const [catalogRetry, setCatalogRetry] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
 
   // 1. Fetch Dropdown Data on Mount
   useEffect(() => {
+    const controller = new AbortController();
+    const signal = controller.signal;
+    setLoading(true);
+    setCatalogLoadFailed(false);
     const fetchDropdownData = async () => {
       try {
-        const [variantsRes, locationsRes] = await Promise.all([
-          api.get("products/variants/?page_size=500"),
-          api.get("inventory/locations/"),
+        const [variantRows, locationRows] = await Promise.all([
+          fetchAllRows(api, "products/variants/", { signal }),
+          fetchAllRows(api, "inventory/locations/", { signal, allowArray: true }),
         ]);
+        if (signal.aborted) return;
+        setVariants(variantRows);
+        setLocations(locationRows);
 
-        const variantRows = variantsRes.data.results || variantsRes.data;
-        const locationRows = locationsRes.data.results || locationsRes.data;
-        setVariants(Array.isArray(variantRows) ? variantRows : []);
-        setLocations(Array.isArray(locationRows) ? locationRows : []);
-
-        // Fallback: resolve product names when the variant API supplies only
-        // product IDs (same approach as Create Purchase Order).
-        if (Array.isArray(variantRows) && variantRows.some((v) =>
-          !v.product_name && !v.product?.name && !v.name
-        )) {
+        // If a legacy variant has only its product ID, load all catalog pages
+        // for names too. A failed optional lookup does not discard valid SKUs.
+        if (variantRows.some(v => !v.product_name && !v.product?.name && !v.name)) {
           try {
-            const catalogRes = await api.get("products/catalog/", {
-              params: { page_size: 500 },
-            });
-            const catalogRows = catalogRes.data.results || catalogRes.data;
-            if (Array.isArray(catalogRows)) {
-              const byVariant = {};
-              const byProduct = {};
-              for (const product of catalogRows) {
-                if (!product?.name) continue;
-                byProduct[String(product.id)] = product.name;
-                for (const variant of product.variants || []) {
-                  byVariant[String(variant.id)] = product.name;
-                }
+            const catalogRows = await fetchAllRows(api, "products/catalog/", { signal });
+            const byVariant = {};
+            const byProduct = {};
+            for (const product of catalogRows) {
+              if (!product?.name) continue;
+              byProduct[String(product.id)] = product.name;
+              for (const variant of product.variants || []) {
+                byVariant[String(variant.id)] = product.name;
               }
-              setCatalogNames({ byVariant, byProduct });
             }
+            if (!signal.aborted) setCatalogNames({ byVariant, byProduct });
           } catch {
-            // The catalog lookup is optional; SKU selection must still work.
-            console.warn("Optional product-name lookup failed; showing available variant data.");
+            if (!signal.aborted) console.warn("Optional product-name lookup failed.");
           }
         }
-      } catch (err) {
-        setError("Failed to load data for the form.");
+      } catch {
+        if (!signal.aborted) {
+          setVariants([]);
+          setLocations([]);
+          setCatalogLoadFailed(true);
+        }
       } finally {
-        setLoading(false);
+        if (!signal.aborted) setLoading(false);
       }
     };
-
     fetchDropdownData();
-  }, []);
+    return () => controller.abort();
+  }, [catalogRetry]);
 
-  // 2. Fetch Live Stock Balance when Variant (and optional Location) changes
+  // 2. Fetch the selected SKU's stock balance from every matching location.
   useEffect(() => {
+    const controller = new AbortController();
+    const signal = controller.signal;
+    if (!formData.variant) {
+      setCurrentStock(null);
+      setIsFetchingStock(false);
+      return () => controller.abort();
+    }
     const fetchStockBalance = async () => {
-      if (!formData.variant) {
-        setCurrentStock(null);
-        return;
-      }
-
       setIsFetchingStock(true);
+      setCurrentStock(null);
       try {
         const params = { variant: formData.variant };
-        if (formData.location) {
-          params.location = formData.location;
-        }
-
-        const response = await api.get("inventory/levels/", { params });
-        const results = response.data.results || response.data;
-
-        if (results.length > 0) {
-          // Calculate total quantity across returned record(s)
-          const totalQty = results.reduce(
-            (sum, item) => sum + (item.quantity_on_hand || 0),
-            0,
-          );
-          setCurrentStock(totalQty);
-        } else {
-          setCurrentStock(0);
-        }
+        if (formData.location) params.location = formData.location;
+        const results = await fetchAllRows(api, "inventory/levels/", { params, signal });
+        const totalQty = results.reduce((sum, item) => sum + Number(item.quantity_on_hand || 0), 0);
+        if (!signal.aborted) setCurrentStock(totalQty);
       } catch (err) {
-        console.error("Failed to fetch stock", err);
-        setCurrentStock("Error");
+        if (!signal.aborted) {
+          console.error("Failed to fetch stock", err);
+          setCurrentStock("Error");
+        }
       } finally {
-        setIsFetchingStock(false);
+        if (!signal.aborted) setIsFetchingStock(false);
       }
     };
-
     fetchStockBalance();
+    return () => controller.abort();
   }, [formData.variant, formData.location]);
 
   // 3. Search and sort variant options, without changing the selected ID.
@@ -248,6 +241,11 @@ export default function ReceiveStock() {
   if (loading) {
     return <div style={styles.center}><T text={"Loading inventory form..."} /></div>;
   }
+
+  if (catalogLoadFailed) return <div style={styles.page}>
+    <p role="alert">{language === "my" ? "ပစ္စည်းစာရင်း အပြည့်အစုံ မရနိုင်သေးပါ။ အင်တာနက်ချိတ်ဆက်မှုကို စစ်ပြီး ပြန်ကြိုးစားပါ။" : "Unable to load the complete product list. Check your connection and retry."}</p>
+    <button type="button" onClick={() => setCatalogRetry(n => n + 1)}>{language === "my" ? "ပြန်ကြိုးစားရန်" : "Retry"}</button>
+  </div>;
 
   return (
     <div style={styles.page}>
@@ -400,7 +398,7 @@ export default function ReceiveStock() {
                 :
               </span>
               <strong style={styles.stockBannerValue}>
-                {isFetchingStock ? "Checking..." : `${currentStock} units`}
+                {isFetchingStock ? (language === "my" ? "စစ်ဆေးနေပါသည်..." : "Checking...") : currentStock === "Error" ? (language === "my" ? "လက်ကျန် မရနိုင်ပါ" : "Unavailable") : currentStock == null ? "—" : `${currentStock} ${language === "my" ? "ခု" : "units"}`}
               </strong>
             </div>
           )}

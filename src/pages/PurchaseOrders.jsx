@@ -10,6 +10,7 @@ import {
   Inbox,
 } from "lucide-react";
 import api from "../libs/api";
+import { fetchAllRows } from "../libs/catalogPagination.js";
 import DeletePurchaseOrderModal from "../components/purchasing/DeletePurchaseOrderModal";
 import EditPurchaseOrderModal from "../components/purchasing/EditPurchaseOrderModal";
 import PurchaseOrderFinanceModal from "../components/purchasing/PurchaseOrderFinanceModal";
@@ -93,46 +94,9 @@ export default function PurchaseOrders() {
     }
   };
 
-  const loadModalData = async () => {
-    try {
-      const [supplierResponse, variantResponse] = await Promise.all([
-        api.get("purchasing/suppliers/", {
-          params: { page_size: 500 },
-        }),
-        api.get("products/variants/", {
-          params: { page_size: 500 },
-        }),
-      ]);
-
-      const supplierData = supplierResponse.data;
-      const variantData = variantResponse.data;
-
-      setSuppliers(
-        Array.isArray(supplierData?.results)
-          ? supplierData.results
-          : Array.isArray(supplierData)
-            ? supplierData
-            : [],
-      );
-      setVariants(
-        Array.isArray(variantData?.results)
-          ? variantData.results
-          : Array.isArray(variantData)
-            ? variantData
-            : [],
-      );
-    } catch (err) {
-      console.error("Unable to load purchase order modal data:", err);
-    }
-  };
-
   useEffect(() => {
     fetchOrders();
   }, [currentPage, activeSearch, statusFilter]);
-
-  useEffect(() => {
-    loadModalData();
-  }, []);
 
   const executeSearch = () => {
     setCurrentPage(1);
@@ -161,7 +125,15 @@ export default function PurchaseOrders() {
       setOpenMenu(null);
       setActionError("");
 
-      const response = await api.get(`purchasing/purchase-orders/${order.id}/`);
+      // Load the complete pickers before opening the edit modal. The order list
+      // itself remains paginated and does not preload the entire catalog.
+      const [response, supplierRows, variantRows] = await Promise.all([
+        api.get(`purchasing/purchase-orders/${order.id}/`),
+        fetchAllRows(api, "purchasing/suppliers/", { allowArray: true }),
+        fetchAllRows(api, "products/variants/"),
+      ]);
+      setSuppliers(supplierRows);
+      setVariants(variantRows);
       setEditOrder(response.data);
     } catch (err) {
       console.error("Unable to load purchase order details:", err);

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { jwtDecode } from 'jwt-decode';
 import { ClipboardList, Search, Plus, Trash2, Copy, CheckCircle2, AlertTriangle, ArrowRight } from 'lucide-react';
 import api from '../libs/api';
+import { fetchAllRows } from '../libs/catalogPagination.js';
 import { normalizeQuantity as normalize, pairQuantity as pairs } from '../libs/viberOrderMath';
 import { useLanguage } from '../i18n/LanguageContext';
 import '../assets/common/ViberPublishing.css';
@@ -136,8 +137,8 @@ function OrderRow({row,index,tr,locked,change,remove}){
   const searchGate=useRef(false);
   async function find(){
     if(!search.trim()||locked||searchGate.current)return;searchGate.current=true;setSearching(true);setFailure('');
-    try{const {data}=await api.get('viber/assistant/catalog/',{params:{search:search.trim()}});change({candidates:data});if(!data.length)setFailure(tr('No matching active items.','ပစ္စည်း မတွေ့ပါ။'));}
-    catch(e){setFailure(detail(e,tr('Search failed.','ရှာဖွေ၍ မရပါ။')));}finally{searchGate.current=false;setSearching(false);}
+    try{const data=await fetchAllRows(api,'viber/assistant/catalog/',{params:{search:search.trim()}});change({candidates:data});if(!data.length)setFailure(tr('No matching active items.','ပစ္စည်း မတွေ့ပါ။'));}
+    catch(e){change({candidates:[]});setFailure(tr('Unable to load all matching SKUs. Search again.','ကိုက်ညီသော SKU စာရင်း အပြည့်အစုံ မရနိုင်ပါ။ ပြန်ရှာပါ။'));}finally{searchGate.current=false;setSearching(false);}
   }
   const choices=[...(row.variant&&!row.candidates.some(x=>x.id===row.variant.id)?[row.variant]:[]),...row.candidates];
   return <div className="oa-order-row"><div className="oa-section-head"><strong>{tr('Item','ပစ္စည်း')} {index+1}</strong><button className="viber-icon-button" type="button" disabled={locked||searching} onClick={remove} aria-label={tr('Remove item','ပစ္စည်း ဖယ်ရန်')}><Trash2 size={17}/></button></div>{row.source&&<p className="oa-source">{row.source}</p>}{row.warnings.length>0&&<div className="oa-warning">{row.warnings.map(w=><p key={w}>{issueText(w,tr)}</p>)}</div>}

@@ -4,6 +4,7 @@ import { ArrowDownUp, Loader2, Plus, Search, Trash2 } from "lucide-react";
 import { jwtDecode } from "jwt-decode";
 import { useNavigate } from "react-router-dom";
 import api from "../libs/api";
+import { fetchAllRows } from "../libs/catalogPagination.js";
 import { useLanguage } from "../i18n/LanguageContext";
 
 // UI-only role check; Django remains the authority for payment permissions.
@@ -56,6 +57,8 @@ export default function AddPurchaseOrder() {
   const navigate = useNavigate();
   const { language } = useLanguage();
   const [loadingData, setLoadingData] = useState(true);
+  const [catalogLoadFailed, setCatalogLoadFailed] = useState(false);
+  const [catalogRetry, setCatalogRetry] = useState(0);
   const [saving, setSaving] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const isAdmin = isBusinessAdmin();
@@ -137,53 +140,52 @@ export default function AddPurchaseOrder() {
 
   // 1. Fetch dropdown data on mount
   useEffect(() => {
+    const controller = new AbortController();
+    const signal = controller.signal;
+    setLoadingData(true);
+    setCatalogLoadFailed(false);
     const fetchDropdownData = async () => {
       try {
-        const [supplierRes, productRes] = await Promise.all([
-          api.get("/purchasing/suppliers/", { params: { page_size: 50 } }),
-          // UPDATE THIS URL if your products API path is different!
-          api.get("/products/variants/", { params: { page_size: 500 } }),
+        const [variantRows, supplierRows] = await Promise.all([
+          fetchAllRows(api, "products/variants/", { signal }),
+          fetchAllRows(api, "purchasing/suppliers/", { signal, allowArray: true }),
         ]);
+        if (signal.aborted) return;
+        setProducts(variantRows);
+        setSuppliers(supplierRows);
 
-        // Handle DRF pagination (.results) if present.
-        const supplierRows = supplierRes.data.results || supplierRes.data;
-        const variantRows = productRes.data.results || productRes.data;
-        setSuppliers(Array.isArray(supplierRows) ? supplierRows : []);
-        setProducts(Array.isArray(variantRows) ? variantRows : []);
-
-        // Some variant serializers expose only a numeric product ID. In that
-        // case, recover the name from the catalog endpoint without making the
-        // purchase-order form dependent on that optional request.
-        if (Array.isArray(variantRows) && variantRows.some((v) =>
-          !v.product_name && !v.product?.name && !v.name
-        )) {
+        // If a legacy variant has only its product ID, load all catalog pages
+        // for names too. A failed optional lookup does not discard valid SKUs.
+        if (variantRows.some(v => !v.product_name && !v.product?.name && !v.name)) {
           try {
-            const catalogRes = await api.get("products/catalog/", { params: { page_size: 500 } });
-            const catalogRows = catalogRes.data.results || catalogRes.data;
-            if (Array.isArray(catalogRows)) {
-              const byVariant = {};
-              const byProduct = {};
-              for (const product of catalogRows) {
-                if (!product?.name) continue;
-                byProduct[String(product.id)] = product.name;
-                for (const variant of product.variants || []) {
-                  byVariant[String(variant.id)] = product.name;
-                }
+            const catalogRows = await fetchAllRows(api, "products/catalog/", { signal });
+            const byVariant = {};
+            const byProduct = {};
+            for (const product of catalogRows) {
+              if (!product?.name) continue;
+              byProduct[String(product.id)] = product.name;
+              for (const variant of product.variants || []) {
+                byVariant[String(variant.id)] = product.name;
               }
-              setCatalogNames({ byVariant, byProduct });
             }
-          } catch (catalogError) {
-            console.warn("Catalog name lookup unavailable; displaying variant identifiers.");
+            if (!signal.aborted) setCatalogNames({ byVariant, byProduct });
+          } catch {
+            if (!signal.aborted) console.warn("Optional product-name lookup failed.");
           }
         }
-      } catch (err) {
-        alert("Error loading suppliers or products");
+      } catch {
+        if (!signal.aborted) {
+          setProducts([]);
+          setSuppliers([]);
+          setCatalogLoadFailed(true);
+        }
       } finally {
-        setLoadingData(false);
+        if (!signal.aborted) setLoadingData(false);
       }
     };
     fetchDropdownData();
-  }, []);
+    return () => controller.abort();
+  }, [catalogRetry]);
 
   // 2. Handlers for Parent Details
   const handleDetailChange = (e) => {
@@ -259,6 +261,11 @@ export default function AddPurchaseOrder() {
   };
 
   if (loadingData) return <div style={styles.page}><T text={"Loading form data..."} /></div>;
+
+  if (catalogLoadFailed) return <div style={styles.page}>
+    <p role="alert">{language === "my" ? "ပစ္စည်းစာရင်း အပြည့်အစုံ မရနိုင်သေးပါ။ အင်တာနက်ချိတ်ဆက်မှုကို စစ်ပြီး ပြန်ကြိုးစားပါ။" : "Unable to load the complete product list. Check your connection and retry."}</p>
+    <button type="button" onClick={() => setCatalogRetry(n => n + 1)}>{language === "my" ? "ပြန်ကြိုးစားရန်" : "Retry"}</button>
+  </div>;
 
   return (
     <div style={styles.page}>

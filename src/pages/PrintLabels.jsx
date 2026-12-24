@@ -16,6 +16,7 @@ import {
   RefreshCcw,
 } from "lucide-react";
 import api from "../libs/api";
+import { fetchAllRows } from "../libs/catalogPagination.js";
 import { useLanguage } from "../i18n/LanguageContext";
 
 // A4 portrait with 10 mm printer margins = 190 x 277 mm usable area.
@@ -141,8 +142,6 @@ export default function PrintLabels() {
   const [search, setSearch] = useState("");
   const [activeSearch, setActiveSearch] = useState("");
   const [sort, setSort] = useState("name-asc");
-  const [nextUrl, setNextUrl] = useState(null);
-  const [loadingMore, setLoadingMore] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
   const [printQueue, setPrintQueue] = useState([]);
@@ -164,58 +163,28 @@ export default function PrintLabels() {
   }, []);
 
   useEffect(() => {
-    let live = true;
+    const controller = new AbortController();
+    const signal = controller.signal;
     async function load() {
       setLoading(true);
       setFetchError("");
+      setVariants([]);
       try {
-        const response = await api.get(
-          `products/variants/?search=${encodeURIComponent(activeSearch)}`,
-        );
-        const data = response.data;
-        if (!live) return;
-        setVariants(Array.isArray(data) ? data : data.results || []);
-        setNextUrl(Array.isArray(data) ? null : data.next || null);
+        const rows = await fetchAllRows(api, "products/variants/", { params: { search: activeSearch }, signal });
+        if (!signal.aborted) setVariants(rows);
       } catch (error) {
-        if (!live) return;
+        if (signal.aborted) return;
         console.error("Could not load variants", error);
-        setFetchError(label("Unable to load products.", "ကုန်ပစ္စည်းများ မဖွင့်နိုင်ပါ။"));
-        setVariants([]);
-        setNextUrl(null);
+        setFetchError(label("Unable to load the complete product list.", "ကုန်ပစ္စည်းစာရင်း အပြည့်အစုံ မရနိုင်ပါ။"));
       } finally {
-        if (live) setLoading(false);
+        if (!signal.aborted) setLoading(false);
       }
     }
     load();
-    return () => {
-      live = false;
-    };
+    return () => controller.abort();
     // A change to language should not refetch products.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeSearch, reloadKey]);
-
-  const loadMore = async () => {
-    if (!nextUrl || loadingMore) return;
-    setLoadingMore(true);
-    try {
-      // Use only the pagination query from the API response. This keeps the
-      // request on the configured tenant API instead of following arbitrary URLs.
-      const parsed = new URL(nextUrl, window.location.origin);
-      const response = await api.get(`products/variants/${parsed.search}`);
-      const data = response.data;
-      const additional = Array.isArray(data) ? data : data.results || [];
-      setVariants((prev) => {
-        const ids = new Set(prev.map((v) => v.id));
-        return [...prev, ...additional.filter((v) => !ids.has(v.id))];
-      });
-      setNextUrl(Array.isArray(data) ? null : data.next || null);
-    } catch (error) {
-      console.error("Could not load more variants", error);
-      setFetchError(label("Unable to load more products.", "နောက်ထပ်ကုန်ပစ္စည်းများ မဖွင့်နိုင်ပါ။"));
-    } finally {
-      setLoadingMore(false);
-    }
-  };
 
   const displayedVariants = useMemo(() => {
     const result = [...variants];
@@ -396,7 +365,7 @@ export default function PrintLabels() {
             </select>
           </div>
           {fetchError && <div className="ql-error" role="alert">{fetchError} <button className="ql-button ql-button--outline" type="button" onClick={() => setReloadKey((n) => n + 1)}><RefreshCcw size={14} />{label("Retry", "ပြန်ကြိုးစားရန်")}</button></div>}
-          {loading ? <div className="ql-empty">{label("Loading products...", "ကုန်ပစ္စည်းများ ဖွင့်နေပါသည်...")}</div> : displayedVariants.length === 0 ? <div className="ql-empty">{label("No products found.", "ကုန်ပစ္စည်းမတွေ့ပါ။")}</div> : (
+          {loading ? <div className="ql-empty">{label("Loading products...", "ကုန်ပစ္စည်းများ ဖွင့်နေပါသည်...")}</div> : fetchError ? null : displayedVariants.length === 0 ? <div className="ql-empty">{label("No products found.", "ကုန်ပစ္စည်းမတွေ့ပါ။")}</div> : (
             <div className="ql-products">
               {displayedVariants.map((variant) => {
                 const queued = printQueue.find((entry) => entry.variant.id === variant.id)?.quantity || 0;
@@ -412,7 +381,7 @@ export default function PrintLabels() {
               })}
             </div>
           )}
-          {nextUrl && <div style={{textAlign:"center", padding:"16px"}}><button className="ql-button ql-button--outline" disabled={loadingMore} onClick={loadMore}>{loadingMore ? label("Loading...", "ဖွင့်နေသည်...") : label("Load more products", "နောက်ထပ်ကုန်ပစ္စည်းများ")}</button></div>}
+          {!loading && !fetchError && <p className="ql-muted" role="status">{displayedVariants.length} {label("matching SKUs", "SKU တွေ့ရှိသည်")}</p>}
         </section>
 
         <aside className="ql-right">

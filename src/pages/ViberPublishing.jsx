@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { jwtDecode } from "jwt-decode";
 import { MessageCircle, CheckCircle, RefreshCw, Send, ImagePlus, Search, AlertTriangle } from "lucide-react";
 import api from "../libs/api";
+import { fetchAllRows } from "../libs/catalogPagination.js";
 import { useLanguage } from "../i18n/LanguageContext";
 import "../assets/common/ViberPublishing.css";
 import { getProductPhoto, validatePhotoFile } from "../libs/productPhotos";
@@ -60,6 +61,8 @@ function Publisher({ userId }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [catalogError, setCatalogError] = useState("");
+  const [catalogLoading, setCatalogLoading] = useState(true);
+  const [catalogRetry, setCatalogRetry] = useState(0);
   const [productError, setProductError] = useState("");
   const [historyError, setHistoryError] = useState("");
 
@@ -82,13 +85,15 @@ function Publisher({ userId }) {
   }, []);
   useEffect(() => {
     const controller = new AbortController();
+    setProducts([]); setCatalogError(""); setCatalogLoading(true);
     const timer = setTimeout(() => {
-      api.get("viber/products/", { params: { search }, signal: controller.signal }).then(({ data }) => {
-        setProducts(data); setCatalogError("");
-      }).catch(() => { if (!controller.signal.aborted) setCatalogError("Unable to load products."); });
+      fetchAllRows(api, "viber/products/", { params: { search }, signal: controller.signal }).then(rows => {
+        if (!controller.signal.aborted) setProducts(rows);
+      }).catch(() => { if (!controller.signal.aborted) setCatalogError("Unable to load products."); })
+        .finally(() => { if (!controller.signal.aborted) setCatalogLoading(false); });
     }, 250);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [search]);
+  }, [search, catalogRetry]);
   useEffect(() => {
     const controller = new AbortController();
     if (productId) api.get(`viber/products/${encodeURIComponent(productId)}/`, { signal: controller.signal }).then(({ data }) => { if(!controller.signal.aborted) { setProduct(data); setChecked([]); setPreview(null); setCaption(""); setProductError(""); } }).catch(() => {
@@ -187,8 +192,9 @@ function Publisher({ userId }) {
       <div className="viber-card viber-editor">
         <h2>{label("Choose product", "ကုန်ပစ္စည်း ရွေးရန်")}</h2>
         <label className="viber-field"><span>{label("Search by name, code or SKU", "အမည်၊ ကုဒ် သို့မဟုတ် SKU ဖြင့် ရှာရန်")}</span><div className="viber-search"><Search size={18}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={label("Search products", "ကုန်ပစ္စည်း ရှာရန်")} disabled={Boolean(busy)}/></div></label>
-        {catalogError && <p role="alert" className="viber-small">{t(catalogError)}</p>}
-        <label className="viber-field"><span>{label("Product", "ကုန်ပစ္စည်း")}</span><select value={productId} disabled={Boolean(busy)} onChange={e=>{setProduct(null);setProductError("");setChecked([]);invalidate();setParams(e.target.value ? {product:e.target.value} : {});}}><option value="">{label("Select a product", "ကုန်ပစ္စည်း ရွေးပါ")}</option>{productId && !products.some(p=>String(p.id)===productId) && <option value={productId}>{product?.name || `P-${productId}`}</option>}{products.map(p=><option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}</select></label>
+        {catalogError && <p role="alert" className="viber-small">{t(catalogError)} <button type="button" className="viber-secondary" onClick={() => setCatalogRetry(n => n + 1)}>{label("Retry", "ပြန်ကြိုးစားရန်")}</button></p>}
+        <p role="status" className="viber-small">{catalogLoading ? label("Loading products...", "ပစ္စည်းစာရင်း ရယူနေပါသည်...") : !catalogError ? `${products.length} ${label("matching products", "ပစ္စည်း တွေ့ရှိသည်")}` : ""}</p>
+        <label className="viber-field"><span>{label("Product", "ကုန်ပစ္စည်း")}</span><select value={productId} disabled={Boolean(busy) || catalogLoading || Boolean(catalogError)} onChange={e=>{setProduct(null);setProductError("");setChecked([]);invalidate();setParams(e.target.value ? {product:e.target.value} : {});}}><option value="">{label("Select a product", "ကုန်ပစ္စည်း ရွေးပါ")}</option>{productId && !products.some(p=>String(p.id)===productId) && <option value={productId}>{product?.name || `P-${productId}`}</option>}{products.map(p=><option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}</select></label>
         {productError && <p role="alert" className="viber-small">{t(productError)}</p>}
         {product && <><div className="viber-list-title"><strong>{label("Sizes and colors", "ဆိုဒ်နှင့် အရောင်")}</strong><small>{checked.length} {label("selected", "ရွေးထားသည်")}</small></div><div className="viber-variants">{product.variants.length===0 && <p>{label("No active variants.", "ရောင်းချနိုင်သော အမျိုးအစား မရှိပါ။")}</p>}{product.variants.map(row=><label key={row.id} className={`viber-variant ${!eligible(row)?"unavailable":""}`}><input type="checkbox" checked={checked.includes(row.id)} disabled={Boolean(busy)||!eligible(row)} onChange={()=>toggle(row.id)}/><div><strong>{row.sku}</strong><div className="viber-small">{row.attributes.map(a=>`${a.name}: ${a.value}`).join(" · ") || label("Standard", "ပုံမှန်")}</div><small>{formatMoney(row.wholesale_price)} {label("MMK/pair", "ကျပ်/ရံ")} · {label("Stock", "လက်ကျန်")}: {row.available}</small></div></label>)}</div></>}
         <label className="viber-field"><span>{label("Pairs per bundle", "တစ်တွဲပါ အရေအတွက် (ရံ)")}</span><input type="number" min="1" max="100" step="1" value={bundle} disabled={Boolean(busy)} onChange={e=>{setBundle(e.target.value);invalidate();}}/></label>
