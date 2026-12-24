@@ -1,4 +1,5 @@
 import { AlertCircle, Package } from "lucide-react";
+import { productCodeForVariant } from "../../libs/posProductCode.js";
 
 function variantLabels(variant) {
   if (Array.isArray(variant.attributes_details) && variant.attributes_details.length) {
@@ -26,6 +27,7 @@ export default function POSProductCard({ variant, price, photo, showPhoto, busy,
   const disabled = stockLevel <= 0 || busy;
   const productName = variant.product_name || t("Unknown Product");
   const badges = variantLabels(variant);
+  const productCode = productCodeForVariant(variant);
   const stockClass = stockLevel > 5 ? "good" : stockLevel > 0 ? "low" : "out";
 
   return (
@@ -41,7 +43,10 @@ export default function POSProductCard({ variant, price, photo, showPhoto, busy,
         )}
         <span className="pos-card-info">
           <span className="pos-card-name" title={productName}>{productName}</span>
-          <span className="pos-card-sku" title={variant.sku}>{variant.sku}</span>
+          <span className="pos-card-identifiers">
+            {productCode && <span className="pos-card-pcode">{productCode}</span>}
+            <span className="pos-card-sku" title={variant.sku}>{variant.sku}</span>
+          </span>
         </span>
       </span>
       {badges.length > 0 && (

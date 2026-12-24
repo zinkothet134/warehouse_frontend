@@ -58,3 +58,11 @@ test("legacy attributes and Burmese stock labels remain readable", () => {
   assert.match(html,/Blue/);
   assert.match(html,/လက်ကျန်ရှိ/);
 });
+
+
+test("product code is separate and uses parent ID, not SKU ID", () => {
+  const html = render();
+  assert.match(html, /class="pos-card-pcode">P-5<\/span>/);
+  assert.doesNotMatch(html, /class="pos-card-pcode">P-21<\/span>/);
+  assert.doesNotMatch(render({variant:{...variant,product:null}}), /class="pos-card-pcode"/);
+});

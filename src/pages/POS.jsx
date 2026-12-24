@@ -13,6 +13,7 @@ import ReceiptModal from "../components/sales/ReceiptModal";
 import CartDraftsModal from "../components/sales/CartDraftsModal";
 import CustomerAccountPicker from "../components/sales/CustomerAccountPicker";
 import POSProductCard from "../components/sales/POSProductCard";
+import { posSearchParams, validatePosSearchRows } from "../libs/posProductCode.js";
 import { useProductThumbnails } from "../libs/useProductThumbnails";
 import "../assets/common/ProductPhotos.css";
 
@@ -203,13 +204,14 @@ export default function POS() {
       setLoading(true);
       setInventoryError(false);
       try {
+        const lookup = posSearchParams(activeSearch);
         const response = await api.get("products/variants/", {
-          params: { page: currentPage, search: activeSearch },
+          params: { page: currentPage, ...lookup },
           signal: controller.signal,
         });
         if (!current) return;
-        const rows = response.data.results ?? response.data;
-        setVariants(Array.isArray(rows) ? rows : []);
+        const rows = validatePosSearchRows(response.data.results ?? response.data, lookup);
+        setVariants(rows);
         setHasNext(Boolean(response.data.next));
         setHasPrev(Boolean(response.data.previous));
       } catch (err) {
@@ -750,12 +752,12 @@ export default function POS() {
             <Search size={18} color="#64748b" style={{ marginLeft: "12px" }} />
             <input
               type="text"
-              placeholder={t("Search SKU, product, color, or size...")}
+              placeholder={language === "my" ? "P-ကုဒ် (P-50)၊ SKU၊ အမည်၊ အရောင်၊ ဆိုက်ဖြင့် ရှာရန်..." : "Search P-code (P-50), SKU, name, color or size..."}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               onKeyDown={handleKeyDown}
               className="pos-search-input"
-              aria-label={t("Search SKU, product, color, or size...")}
+              aria-label={language === "my" ? "P-ကုဒ် (P-50)၊ SKU၊ အမည်၊ အရောင်၊ ဆိုက်ဖြင့် ရှာရန်..." : "Search P-code (P-50), SKU, name, color or size..."}
               autoComplete="off"
               autoCorrect="off"
               spellCheck={false}
