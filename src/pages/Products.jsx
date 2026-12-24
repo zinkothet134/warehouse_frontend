@@ -14,6 +14,7 @@ import {
   MessageCircle,
   Camera,
   Download,
+  PencilLine,
 } from "lucide-react";
 import ActionButtons from "../components/common/ActionButtons";
 import DeleteConfirmModal from "../components/common/DeleteConfirmModal";
@@ -234,6 +235,12 @@ export default function Products() {
         </div>
 
         <div style={styles.headerActions}>
+          {canExportPrices && (
+            <Link to="/products/name-update" style={{ ...styles.exportButton, textDecoration: "none" }}>
+              <PencilLine size={18} aria-hidden="true" />
+              {label("Bulk update names", "အမည်များ အစုလိုက်ပြင်ရန်")}
+            </Link>
+          )}
           {canExportPrices && (
             <button
               type="button"

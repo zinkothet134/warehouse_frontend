@@ -1,0 +1,9 @@
+.bpn-back { align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; color: var(--accent); text-decoration: none; font-size: 14px; font-weight: 650; }
+.bpn-preview { min-width: 650px; table-layout: fixed; }
+.bpn-preview th:first-child { width: 16%; }
+.bpn-preview th:nth-child(2) { width: 20%; }
+.bpn-preview td { overflow-wrap: anywhere; line-height: 1.7; }
+.bpn-preview td.bpn-new-name { color: #166534; font-weight: 700; background: #f0f9f2; }
+.bpn-page .bsi-long-table { max-height: min(58vh, 560px); }
+.bpn-page .bsi-long-table th { position: sticky; top: 0; z-index: 1; }
+html[lang="my"] .bpn-page h2 { line-height: 1.7; }

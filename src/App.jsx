@@ -18,6 +18,7 @@ import Inventory from "./pages/Inventory";
 import ReceiveStock from "./pages/ReceiveStock";
 import BulkStockImport from "./pages/BulkStockImport";
 import BulkProductCreate from "./pages/BulkProductCreate";
+import BulkProductNameUpdate from "./pages/BulkProductNameUpdate";
 import AddProduct from "./pages/AddProduct";
 import POS from "./pages/POS";
 import BrandsCategories from "./pages/BrandsCategories";
@@ -85,6 +86,7 @@ function App() {
           <Route path="/variants" element={<VariantManager />} />
           <Route path="products/add" element={<AddProduct />} />
           <Route path="products/bulk-create" element={<BulkProductCreate />} />
+          <Route path="products/name-update" element={<BulkProductNameUpdate />} />
           <Route path="inventory/levels" element={<Inventory />} />{" "}
           <Route path="inventory/receive" element={<ReceiveStock />} />
           <Route path="inventory/bulk-import" element={<BulkStockImport />} />
