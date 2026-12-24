@@ -1,4 +1,5 @@
-export const MAX_STOCK_IMPORT_ROWS = 500;
+export const MAX_STOCK_IMPORT_ROWS = 2000;
+export const MAX_STOCK_IMPORT_FILE = 8 * 1024 * 1024;
 export const PRICE_FIELDS = ['cost_price', 'wholesale_price', 'retail_price'];
 
 // Select or deselect only the rows in this result set, retaining choices from
@@ -10,9 +11,37 @@ export function toggleDisplayedSelection(selected, displayed, pastedCount = 0) {
   if (displayed.every(r => previousIds.has(r.id))) {
     return selected.filter(r => !displayedIds.has(r.id));
   }
-  const merged = new Map([...selected, ...displayed].map(r => [r.id, r]));
-  if (merged.size + pastedCount > MAX_STOCK_IMPORT_ROWS) throw new RangeError('Selection exceeds 500 SKUs.');
+  return mergeStockSelection(selected, displayed, pastedCount);
+}
+
+// Add all matches, even when the current visible page is already selected.
+export function mergeStockSelection(selected, rows, pastedCount = 0) {
+  const merged = new Map([...selected, ...rows].map(r => [r.id, r]));
+  if (merged.size + pastedCount > MAX_STOCK_IMPORT_ROWS) throw new RangeError('Selection exceeds the batch limit.');
   return [...merged.values()];
+}
+
+function validRows(rows) {
+  return Array.isArray(rows) && rows.every(r => r && Number.isSafeInteger(r.id) && r.id > 0 && typeof r.sku === 'string')
+    && new Set(rows.map(r => r.id)).size === rows.length;
+}
+
+// Fail closed on legacy, partial or malformed API responses. A 100-row
+// response must never be interpreted as the whole catalog.
+export function catalogPage(data, page) {
+  if (!data || !validRows(data.results) || !Number.isSafeInteger(data.count) || data.count < 0
+      || data.page !== page || data.page_size !== 100
+      || (page > 1 && (page - 1) * data.page_size >= data.count)
+      || data.results.length !== Math.max(0, Math.min(data.page_size, data.count - (page - 1) * data.page_size))) {
+    throw new Error('Invalid or incomplete catalog page.');
+  }
+  return data;
+}
+
+export function allCatalogRows(data) {
+  if (!data || !validRows(data.results) || data.count !== data.results.length
+      || data.count > MAX_STOCK_IMPORT_ROWS) throw new Error('Invalid or incomplete catalog results.');
+  return data.results;
 }
 
 export function normalizeCatalogPrice(value) {

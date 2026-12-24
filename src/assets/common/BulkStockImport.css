@@ -47,3 +47,10 @@ html[lang="my"] .bsi-page .bsi-heading p {
 .bsi-price-editing { background: #f4f6ff; }
 .bsi-price-actions { display: flex; flex-direction: column; align-items: stretch; gap: 5px; }
 .bsi-row-error { font-size: 12px; color: #a62536; overflow-wrap: anywhere; max-width: 185px; }
+
+/* The catalog stays paged on iPad; the approved selection spans all pages. */
+.bsi-catalog-pagination { margin-top: 12px; flex-wrap: wrap; }
+.bsi-selected-scroll { max-height: 220px; overflow-y: auto; }
+
+.bsi-long-table { max-height: min(58vh, 560px); overflow: auto; }
+.bsi-page .bsi-long-table th { position: sticky; top: 0; z-index: 1; }
