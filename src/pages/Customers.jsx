@@ -1,4 +1,4 @@
-import { T, useT } from "../i18n/LanguageContext";
+import { T, useT, useLanguage } from "../i18n/LanguageContext";
 import React, { useEffect, useState } from "react";
 import api from "../libs/api";
 import {
@@ -30,6 +30,9 @@ const formatDate = (dateValue) => {
 
 export default function Customers() {
   const t = useT();
+  const { language } = useLanguage();
+  const label = (en, my) => language === "my" ? my : en;
+  const formatDue = (value) => value == null ? "—" : new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(Number(value)) + " " + label("MMK", "ကျပ်");
   const [customers, setCustomers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -202,6 +205,7 @@ export default function Customers() {
                 <th style={styles.th}><T text={"Contact"} /></th>
                 <th style={styles.th}><T text={"Completed Orders"} /></th>
                 <th style={styles.th}><T text={"Total Spent"} /></th>
+                <th style={styles.th}>{label("Known outstanding", "သိရှိထားသော ရရန်ငွေ")}</th>
                 <th style={styles.th}><T text={"Joined"} /></th>
               </tr>
             </thead>
@@ -239,6 +243,14 @@ export default function Customers() {
                     </strong>
                   </td>
 
+                  <td style={styles.td}>
+                    <strong style={{ color: Number(customer.outstanding_balance) > 0 ? "#b91c1c" : "#166534" }}>{formatDue(customer.outstanding_balance)}</strong>
+                    {customer.opening_balance_due != null && <div style={styles.contactGroup}>
+                      <small>{label("Paper ledger", "စာရင်းဟောင်း")}: {formatDue(customer.opening_balance_due)}</small>
+                      <small>{label("POS sales", "POS အရောင်း")}: {formatDue(customer.pos_outstanding_balance)}</small>
+                    </div>}
+                    {Number(customer.unverified_order_count) > 0 && <small style={{ color: "#92400e" }}>{label("Unverified orders excluded", "အတည်မပြုရသေးသော အရောင်းများ မပါဝင်ပါ")}</small>}
+                  </td>
                   <td style={styles.td}>{formatDate(customer.created_at)}</td>
                 </tr>
               ))}
@@ -424,7 +436,7 @@ const styles = {
 
   table: {
     width: "100%",
-    minWidth: "820px",
+    minWidth: "1020px",
     borderCollapse: "collapse",
     textAlign: "left",
   },

@@ -393,6 +393,7 @@ export default function ReceiptModal({ order, onClose }) {
             {[["Total received at checkout", "ယခု စုစုပေါင်းလက်ခံငွေ", order.debt_payment.received],
               ["Paid for this sale", "ယခုအရောင်းအတွက် ပေးငွေ", order.debt_payment.sale_paid],
               ["Paid towards previous debts", "ယခင်အကြွေး ဆပ်ငွေ", order.debt_payment.old_debt_paid]].map(([en,my,value])=><div key={en} style={styles.totalRow}><span>{label(en,my)}</span><strong>{formatMoney(value)}</strong></div>)}
+            {Number(order.debt_payment.opening_balance_paid) > 0 && <div style={styles.summaryRow}><span>{label("Opening balance paid", "စာရင်းဟောင်း အကြွေးဆပ်ငွေ")}</span><span>{formatMoney(order.debt_payment.opening_balance_paid)}</span></div>}
             {(order.debt_payment.allocations || []).map(row=><div key={row.payment_id} style={styles.summaryRow}><span>#{row.order_id}</span><span>{formatMoney(row.amount)}</span></div>)}
             <div style={styles.divider}/>
           </div>}
@@ -431,7 +432,7 @@ export default function ReceiptModal({ order, onClose }) {
             {!account && <div>{accountError ? label("Account balance unavailable; refresh.", "အကြွေးစာရင်း မရရှိသေးပါ။ ပြန်စစ်ပါ။") : label("Loading account balance…", "အကြွေးစာရင်း ရယူနေသည်…")}</div>}
             {account && account.status !== "unlinked" && <>
               <strong>{label("Customer account (live)", "ဖောက်သည်၏ အကြွေးစာရင်း")}</strong>
-              {[["Previous orders due", "ယခင်အကြွေးကျန်ငွေ", account.previous_due], ["This order due", "ယခုအရောင်းကျန်ငွေ", account.current_due], ...(Number(account.newer_due) > 0 ? [["Later orders due", "နောက်ပိုင်းအရောင်းကျန်ငွေ", account.newer_due]] : [])].map(([en, my, amount]) => <div key={en} style={styles.summaryRow}><span>{label(en,my)}</span><span>{amount == null ? label("Unverified", "အတည်မပြုရသေး") : formatMoney(amount)}</span></div>)}
+              {[...(Number(account.opening_due) > 0 ? [["Opening balance due", "စာရင်းဟောင်း ရရန်ကျန်ငွေ", account.opening_due]] : []), ["Previous orders due", "ယခင်အရောင်း ကျန်ငွေ", account.previous_sales_due ?? account.previous_due], ["This order due", "ယခုအရောင်းကျန်ငွေ", account.current_due], ...(Number(account.newer_due) > 0 ? [["Later orders due", "နောက်ပိုင်းအရောင်းကျန်ငွေ", account.newer_due]] : [])].map(([en, my, amount]) => <div key={en} style={styles.summaryRow}><span>{label(en,my)}</span><span>{amount == null ? label("Unverified", "အတည်မပြုရသေး") : formatMoney(amount)}</span></div>)}
               <div style={styles.totalRow}><span>{account.total_due == null ? label("Known linked balance only", "စာရင်းအရ ပေးရန်ကျန်ငွေ") : label("Total outstanding", "စုစုပေါင်း ပေးရန်ကျန်ငွေ")}</span><strong>{formatMoney(account.total_due ?? account.known_due)}</strong></div>
               {account.total_due == null && <small>{label("Account total not confirmed; review unverified orders or duplicate profiles.", "မှတ်ချက် - အကြွေးစာရင်း ပြန်လည်စစ်ဆေးရန် ရှိပါသည်။")}</small>}
               <div><small>{label("Balance as of", "ကျန်ငွေစာရင်း အချိန်")}: {new Date(account.as_of).toLocaleString("en-GB", {timeZone: "Asia/Yangon"})}</small></div>
