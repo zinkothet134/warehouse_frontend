@@ -4,6 +4,7 @@
  * All pages are fetched; missing pages produce errors rather than partial reports.
  */
 import api from "../libs/api";
+import { openingCents, sumOpeningCents } from "../libs/openingPayables";
 
 const PAGE_LIMIT = 250;
 
@@ -40,11 +41,13 @@ export async function fetchAllPages(path, pageSize = 100) {
 }
 
 export async function fetchFinanceSnapshot() {
-  const [orders, purchases] = await Promise.all([
+  const [orders, purchases, customers, suppliers] = await Promise.all([
     fetchAllPages("sales/orders/", 100),
     fetchAllPages("purchasing/purchase-orders/", 50),
+    fetchAllPages("sales/customers/", 100),
+    fetchAllPages("purchasing/suppliers/", 100),
   ]);
-  return { orders, purchases };
+  return { orders, purchases, customers, suppliers };
 }
 
 export function outstandingBalance(item) {
@@ -52,7 +55,7 @@ export function outstandingBalance(item) {
   return amount(item.balance_due);
 }
 
-export function summariseFinances({ orders, purchases }) {
+export function summariseFinances({ orders, purchases, customers = [], suppliers = [] }) {
   const today = new Date();
   const localToday = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
   const sales = orders.filter((order) => order.status === "COMPLETED");
@@ -65,13 +68,17 @@ export function summariseFinances({ orders, purchases }) {
   const getOutstanding = (row) => outstandingBalance(row);
   const receivables = sales.filter((row) => getOutstanding(row) !== null && cents(getOutstanding(row)) > 0);
   const payables = buying.filter((row) => getOutstanding(row) !== null && cents(getOutstanding(row)) > 0);
-  const customerCents = receivables.reduce((sum, row) => sum + cents(getOutstanding(row)), 0);
-  const supplierCents = payables.reduce((sum, row) => sum + cents(getOutstanding(row)), 0);
+  const customerOpeningCents = sumOpeningCents(customers);
+  const supplierOpeningCents = sumOpeningCents(suppliers);
+  const customerCents = receivables.reduce((sum, row) => sum + cents(getOutstanding(row)), customerOpeningCents);
+  const supplierCents = payables.reduce((sum, row) => sum + cents(getOutstanding(row)), supplierOpeningCents);
   const overdueCustomers = receivables.filter((row) => row.payment_due_date && row.payment_due_date < localToday);
   const overdueSuppliers = payables.filter((row) => row.payment_due_date && row.payment_due_date < localToday);
   const overdueCustomerCents = overdueCustomers.reduce((sum, row) => sum + cents(getOutstanding(row)), 0);
   const overdueSupplierCents = overdueSuppliers.reduce((sum, row) => sum + cents(getOutstanding(row)), 0);
   return {
+    customerOpening: customerOpeningCents / 100,
+    supplierOpening: supplierOpeningCents / 100,
     customerOutstanding: customerCents / 100,
     supplierOutstanding: supplierCents / 100,
     netPosition: (customerCents - supplierCents) / 100,
@@ -167,11 +174,11 @@ const h = {
   ],
   customerTotals: [
     ["customer", "Customer", 30], ["phone", "Phone number", 24],
-    ["orders", "Unpaid orders", 17], ["outstanding", "Total outstanding (MMK)", 28, true],
+    ["orders", "Unpaid orders", 17], ["opening", "Opening receivable (MMK)", 28, true], ["outstanding", "Total outstanding (MMK)", 28, true],
   ],
   supplierTotals: [
     ["supplier", "Supplier", 33], ["orders", "Unpaid POs", 18],
-    ["outstanding", "Total payable (MMK)", 28, true],
+    ["opening", "Opening payable (MMK)", 28, true], ["outstanding", "Total payable (MMK)", 28, true],
   ],
   outstandingCustomers: [
     ["order_id", "Sale ID", 12], ["customer", "Customer", 28], ["phone", "Phone number", 24],
@@ -277,9 +284,7 @@ export async function exportBusinessReport(kind) {
     }))));
     filename = datedName("purchase_order_history");
   } else if (kind === "outstanding") {
-    const [orders, purchases, customers] = await Promise.all([
-      fetchAllPages("sales/orders/", 100), fetchAllPages("purchasing/purchase-orders/", 50), fetchAllPages("sales/customers/", 100),
-    ]);
+    const { orders, purchases, customers, suppliers } = await fetchFinanceSnapshot();
     const byId = mappedCustomers(customers);
     const customerDue = orders.filter((o) => o.status === "COMPLETED" && outstandingBalance(o) !== null && cents(outstandingBalance(o)) > 0);
     const supplierDue = purchases.filter((o) => ["ORDERED", "RECEIVED"].includes(o.status) && outstandingBalance(o) !== null && cents(outstandingBalance(o)) > 0);
@@ -301,11 +306,29 @@ export async function exportBusinessReport(kind) {
       existing.outstandingCents += cents(outstandingBalance(o));
       groupedSuppliers.set(key, existing);
     });
+    customers.forEach((c) => {
+      const opening = openingCents(c);
+      if (!opening) return;
+      const key = `id:${c.id}`;
+      const row = groupedCustomers.get(key) || { customer: str(c.name), phone: str(c.phone), orders: 0, outstandingCents: 0 };
+      row.openingCents = opening;
+      row.outstandingCents += opening;
+      groupedCustomers.set(key, row);
+    });
+    suppliers.forEach((s) => {
+      const opening = openingCents(s);
+      if (!opening) return;
+      const key = str(s.id);
+      const row = groupedSuppliers.get(key) || { supplier: str(s.name), orders: 0, outstandingCents: 0 };
+      row.openingCents = opening;
+      row.outstandingCents += opening;
+      groupedSuppliers.set(key, row);
+    });
     sheet(book, "Customer Totals", h.customerTotals, [...groupedCustomers.values()].map((r) => ({
-      customer: r.customer, phone: r.phone, orders: r.orders, outstanding: r.outstandingCents / 100,
+      customer: r.customer, phone: r.phone, orders: r.orders, opening: (r.openingCents || 0) / 100, outstanding: r.outstandingCents / 100,
     })));
     sheet(book, "Supplier Totals", h.supplierTotals, [...groupedSuppliers.values()].map((r) => ({
-      supplier: r.supplier, orders: r.orders, outstanding: r.outstandingCents / 100,
+      supplier: r.supplier, orders: r.orders, opening: (r.openingCents || 0) / 100, outstanding: r.outstandingCents / 100,
     })));
     sheet(book, "Customer Outstanding", h.outstandingCustomers, customerDue.map((o) => ({
       order_id: str(o.id), customer: str(o.customer_name || byId.get(String(o.customer))?.name),

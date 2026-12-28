@@ -189,6 +189,10 @@ export default function PurchaseOrders() {
             <T text={"Manage incoming inventory and supplier orders."} /></p>
         </div>
 
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
+        <Link to="/purchasing/suppliers" style={{ color: "#1d4ed8", fontWeight: 650, textDecoration: "none", padding: "10px 4px", lineHeight: 1.75 }}>
+          {language === "my" ? "ပေးသွင်းသူ ပေးရန်ငွေစာရင်း" : "Supplier payable balances"}
+        </Link>
         <Link
           to="/purchasing/purchase-orders/add"
           style={{ textDecoration: "none" }}
@@ -197,6 +201,7 @@ export default function PurchaseOrders() {
             <Plus size={18} />
             <T text={"Create Order"} /></button>
         </Link>
+        </div>
       </div>
 
       <div style={styles.actionBar}>

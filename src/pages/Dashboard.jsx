@@ -492,11 +492,13 @@ export default function Dashboard() {
           <div style={dashExtras.balanceCard}>
             <span style={dashExtras.kpiLabel}><HandCoins size={17} /> {tx("Customers owe us", "ဖောက်သည်များထံမှ ရရန်ကျန်ငွေ")}</span>
             <strong style={dashExtras.kpiValue}>{financeLoading || !finance ? "—" : formatMoney(finance.customerOutstanding)}</strong>
+            {finance && !financeLoading && <span style={dashExtras.muted}>{tx("Includes opening receivables:", "စာရင်းဟောင်း ရရန်ငွေ အပါအဝင်:")} {formatMoney(finance.customerOpening)}</span>}
             <span style={dashExtras.muted}>{finance && !financeLoading ? `${finance.overdueCustomerCount} ${tx("overdue orders", "ရက်လွန်အော်ဒါ")}` : tx("Verifying balances...", "ကျန်ငွေများ စစ်ဆေးနေသည်...")}</span>
           </div>
           <div style={dashExtras.balanceCard}>
             <span style={dashExtras.kpiLabel}><Wallet size={17} /> {tx("We owe suppliers", "ပေးသွင်းသူများအား ပေးရန်ကျန်ငွေ")}</span>
             <strong style={dashExtras.kpiValue}>{financeLoading || !finance ? "—" : formatMoney(finance.supplierOutstanding)}</strong>
+            {finance && !financeLoading && <span style={dashExtras.muted}>{tx("Includes opening payables:", "စာရင်းဟောင်း ပေးရန်ငွေ အပါအဝင်:")} {formatMoney(finance.supplierOpening)}</span>}
             <span style={dashExtras.muted}>{finance && !financeLoading ? `${finance.overdueSupplierCount} ${tx("overdue purchase orders", "ရက်ကျော်ကုန်မှာစာ")}` : tx("Verifying balances...", "ကျန်ငွေများ စစ်ဆေးနေသည်...")}</span>
           </div>
           <div style={dashExtras.balanceCard}>
@@ -534,6 +536,7 @@ export default function Dashboard() {
                   </div>
                 ))}
                 <Link to="/purchasing/purchase-orders" style={dashExtras.pageLink}>{tx("Open purchase orders", "ကုန်မှာစာများ ဖွင့်ရန်")}</Link>
+                <Link to="/purchasing/suppliers" style={dashExtras.pageLink}>{tx("Supplier opening balances", "ပေးသွင်းသူ စာရင်းဟောင်း ပေးရန်ငွေ")}</Link>
               </div>
             </div>
           </>

@@ -1,4 +1,4 @@
-import { T, useT } from "../i18n/LanguageContext";
+import { T, useT, useLanguage } from "../i18n/LanguageContext";
 import { useState, useEffect } from "react";
 import {
   Plus,
@@ -16,9 +16,12 @@ import DeleteSupplierModal from "./DeleteSupplier";
 import EditSupplierModal from "./EditSupplier";
 import api from "../libs/api";
 import { supplierPageData, supplierLoadHint, supplierDisplayCount } from "../libs/supplierList";
+import { payableDisplay, supplierAdminURL } from "../libs/openingPayables";
 
 export default function Suppliers() {
   const t = useT();
+  const { language } = useLanguage();
+  const tx = (en, my) => language === "my" ? my : en;
   const [suppliers, setSuppliers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -271,6 +274,28 @@ export default function Suppliers() {
                     {supplier.phone || "-"}
                   </div>
                 </div>
+                <div style={styles.payablePanel}>
+                  <div style={styles.payableRow}>
+                    <span>{tx("Opening payable", "စာရင်းဟောင်း ပေးရန်ငွေ")}</span>
+                    <strong>{payableDisplay(supplier.opening_balance_due)}</strong>
+                  </div>
+                  <div style={styles.payableRow}>
+                    <span>{tx("PO payable", "ကုန်မှာစာ ပေးရန်ငွေ")}</span>
+                    <strong>{payableDisplay(supplier.po_balance_due)}</strong>
+                  </div>
+                  <div style={{...styles.payableRow, ...styles.payableTotal}}>
+                    <span>{tx("Known total payable", "စုစုပေါင်း ပေးရန်ကျန်ငွေ")}</span>
+                    <strong>{payableDisplay(supplier.total_payable)}</strong>
+                  </div>
+                  {supplier.can_manage_opening_balance === true && supplierAdminURL(api.defaults.baseURL, supplier.id) && (
+                    <a style={styles.manageOpening} href={supplierAdminURL(api.defaults.baseURL, supplier.id)} target="_blank" rel="noopener noreferrer">
+                      {tx("Manage opening balance / record payment", "စာရင်းဟောင်း ပေးရန်ငွေ / ငွေပေးချေမှု မှတ်တမ်းတင်ရန်")}
+                    </a>
+                  )}
+                  {Number(supplier.unverified_po_count) > 0 && <p style={styles.payableWarning}>
+                    {supplier.unverified_po_count} {tx("unverified POs excluded.", "မစစ်ဆေးရသေးသော ကုန်မှာစာ မပါဝင်ပါ။")}
+                  </p>}
+                </div>
               </div>
             ))
           )}
@@ -496,6 +521,11 @@ const styles = {
     fontSize: "14px",
   },
 
+  payablePanel: { marginTop: 16, padding: 12, borderRadius: 12, background: "#f8fafc", border: "1px solid #e2e8f0", fontSize: "13px", lineHeight: 1.75 },
+  payableRow: { display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: "4px 12px", color: "#475569", marginBottom: 6 },
+  payableTotal: { borderTop: "1px solid #dbe3ed", paddingTop: 9, marginBottom: 0, color: "#92400e", fontWeight: 700, fontSize: 14 },
+  manageOpening: { display: "inline-block", marginTop: 10, color: "#1d4ed8", fontWeight: 650, lineHeight: 1.8 },
+  payableWarning: { margin: "8px 0 0", color: "#92400e" },
   actionButton: {
     width: "38px",
     height: "38px",
