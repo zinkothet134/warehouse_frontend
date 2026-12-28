@@ -69,7 +69,15 @@ export default function ReceivePurchaseOrderModal({ orderId, onClose, onUpdated 
       {order && <>
         <p>{order.supplier_name} · {order.status}</p>
         <div style={{ maxHeight: 160, overflowY: "auto", border: "1px solid #e2e8f0", borderRadius: 8, padding: 10 }}>
-          {(order.items || []).map(item => <div key={item.id} style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "6px 0" }}><span>{item.variant_sku || `SKU #${item.product_variant}`}</span><strong>× {item.quantity}</strong></div>)}
+          {(order.items || []).map(item => <div key={item.id} style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "6px 0" }}><div style={{ minWidth: 0, flex: 1, overflowWrap: "anywhere" }}>
+  <strong style={{ display: "block", fontSize: 16, lineHeight: 1.6 }}>
+    {item.product_name || tr("Product name unavailable", "ပစ္စည်းအမည် မရရှိသေးပါ")}
+  </strong>
+  <span style={{ display: "block", fontSize: 13, color: "#64748b", lineHeight: 1.5 }}>
+    {item.variant_sku || `SKU #${item.product_variant}`}
+  </span>
+</div>
+<strong style={{ flexShrink: 0, alignSelf: "center" }}>× {item.quantity}</strong></div>)}
         </div>
         <p>{tr("Total pairs", "စုစုပေါင်း အရေအတွက်")}: <strong>{(order.items || []).reduce((n, item) => n + Number(item.quantity), 0)}</strong></p>
         {receipt ? <div style={{ padding: 12, background: "#f0fdf4", borderRadius: 8 }}>
