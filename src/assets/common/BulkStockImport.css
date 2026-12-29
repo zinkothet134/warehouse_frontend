@@ -54,3 +54,11 @@ html[lang="my"] .bsi-page .bsi-heading p {
 
 .bsi-long-table { max-height: min(58vh, 560px); overflow: auto; }
 .bsi-page .bsi-long-table th { position: sticky; top: 0; z-index: 1; }
+
+.bsi-pack-select{width:100%;min-width:132px;font-size:13px;line-height:1.65}
+.bsi-bundle-toolbar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;padding:12px;margin:12px 0;background:#eef2ff;border:1px solid #ccd9fc;border-radius:10px;color:#172a45}
+.bsi-bundle-toolbar label{display:flex;flex-direction:column;gap:6px;min-width:200px;flex:1}
+.bsi-bundle-toolbar select{background:#fff;color:#172a45}
+.bsi-bundle-toolbar small{flex:1 0 100%;line-height:1.7;color:#465775}
+.bsi-bundle-help{padding:10px;border-radius:8px;background:#eef2ff;color:#263e64}
+.bsi-pack-change{color:#1e4087;white-space:normal}

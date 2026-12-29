@@ -4,7 +4,7 @@ import { ClipboardCheck, Download, FileSpreadsheet, Search, RefreshCw, Upload, P
 import api from '../libs/api';
 import { useLanguage } from '../i18n/LanguageContext';
 import '../assets/common/BulkStockImport.css';
-import { MAX_STOCK_IMPORT_ROWS, MAX_STOCK_IMPORT_FILE, PRICE_FIELDS, toggleDisplayedSelection, mergeStockSelection, catalogPage, allCatalogRows, normalizeCatalogPrice } from '../libs/bulkStockSelection';
+import { MAX_STOCK_IMPORT_ROWS, MAX_STOCK_IMPORT_FILE, PRICE_FIELDS, toggleDisplayedSelection, mergeStockSelection, catalogPage, allCatalogRows, normalizeCatalogPrice, WHOLESALE_PACK_FIELD, WHOLESALE_PACK_SIZES, validPackSize, bundleEditPayload } from '../libs/bulkStockSelection';
 
 const base = 'inventory/bulk-import/';
 const money = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
@@ -47,6 +47,7 @@ function ImportWorkspace({ admin }) {
   const [selected, setSelected] = useState([]);
   const [editing, setEditing] = useState(null);
   const [priceError, setPriceError] = useState('');
+  const [bulkPack, setBulkPack] = useState('');
   const [pasted, setPasted] = useState('');
   const [review, setReview] = useState(null);
   const [approved, setApproved] = useState(false);
@@ -114,6 +115,7 @@ function ImportWorkspace({ admin }) {
       try { parsed = catalogPage(data, page); }
       catch { setError(catalogError); return; }
       setResults(parsed.results);
+      setSelected(old => { const fresh = new Map(parsed.results.map(r => [r.id, r])); return old.map(r => fresh.get(r.id) || r); });
       setCatalog({ search: term, page, count: parsed.count, pageSize: parsed.page_size });
     });
   };
@@ -191,6 +193,35 @@ function ImportWorkspace({ admin }) {
       }
     });
   };
+  const packLabel = value => !validPackSize(value) ? '—' : value === 0
+    ? tr('Not configured (0)', 'မသတ်မှတ်ရသေး (၀)') : tr(value + ' pairs / bundle', 'တစ်တွဲ ' + value + ' ရံ');
+  const packOptions = WHOLESALE_PACK_SIZES.map(n => <option key={n} value={n}>{packLabel(n)}</option>);
+  const changeBundle = (rows, size) => {
+    if (!admin || busy || editing || gate.current) return;
+    let payload;
+    try { payload = bundleEditPayload(rows, size); }
+    catch { setError(tr('Refresh and reselect SKUs before editing bundle sizes.', 'အတွဲအရေအတွက် မပြင်မီ SKU စာရင်း ပြန်ယူပြီး ပြန်ရွေးပါ။')); return; }
+    const changed = rows.filter(r => r[WHOLESALE_PACK_FIELD] !== size).length;
+    if (!changed) {
+      setNotice(tr('Selected SKUs already have this bundle size.', 'ရွေးထားသော SKU များ၏ အတွဲအရေအတွက် တူညီပြီးသား ဖြစ်ပါသည်။'));
+      return;
+    }
+    if (!window.confirm(tr(
+      `Set online wholesale bundle size to ${packLabel(size)} for ${changed} of ${rows.length} selected SKU(s)? Stock and per-pair prices will not change. Unposted approvals may require a new reference.`,
+      `ရွေးထားသော SKU ${rows.length} ခုအနက် ${changed} ခုကို ${packLabel(size)} ဟု ပြောင်းမည်။ လက်ကျန်နှင့် တစ်ရံဈေး မပြောင်းပါ။ မသွင်းရသေးသော စာရင်းများ ပြန်အတည်ပြုရန် လိုနိုင်ပါသည်။`
+    ) + (size === 0 ? '\n\n' + tr('This disables online wholesale ordering for these SKUs.', 'ဤ SKU များ၏ အွန်လိုင်းလက်ကား မှာယူမှုကို ပိတ်မည်။') : ''))) return;
+    invalidate();
+    run('bundle', async () => {
+      const { data } = await api.post(base + 'catalog/bundle-sizes/', payload);
+      const updated = allCatalogRows({results: data.rows, count: rows.length});
+      const byId = new Map(updated.map(r => [r.id, r]));
+      if (rows.some(r => byId.get(r.id)?.sku !== r.sku || byId.get(r.id)?.[WHOLESALE_PACK_FIELD] !== size)) throw Error('Invalid bundle response');
+      setResults(old => old.map(r => byId.get(r.id) || r));
+      setSelected(old => old.map(r => byId.get(r.id) || r));
+      setBulkPack('');
+      setNotice(tr('Bundle sizes saved. Review the catalog again before stock approval.', 'အတွဲအရေအတွက် သိမ်းပြီးပါပြီ။ လက်ကျန် အတည်မပြုမီ စာရင်းပြန်စစ်ပါ။'));
+    });
+  };
   const doApprove = () => {
     if (editing || !review || !approved || !reference.trim()) return;
     run('approve', async () => {
@@ -210,16 +241,17 @@ function ImportWorkspace({ admin }) {
     const form = new FormData(); form.append('file', file);
     const { data } = await api.post(path(batch.id) + 'upload/', form);
     updateBatch(data);
-    setNotice(tr('File validated. Stock is unchanged until posting.', 'ဖိုင်စစ်ဆေးပြီးပါပြီ။ အတည်ပြုသွင်းခြင်း မပြုမချင်း လက်ကျန် မပြောင်းလဲပါ။'));
+    setNotice(tr('File validated. Stock and bundle sizes are unchanged until posting.', 'ဖိုင်စစ်ဆေးပြီးပါပြီ။ အတည်ပြုသွင်းခြင်း မပြုမချင်း လက်ကျန်နှင့် တစ်တွဲပါရံ မပြောင်းလဲပါ။'));
   });
   const post = () => {
     if (!confirmPost || !batch.can_post || !batch.preview_version) return;
-    if (!window.confirm(batch.mode === 'COUNT'
+    if (!window.confirm((batch.mode === 'COUNT'
       ? tr('Replace the listed stock quantities with the counted values now?', 'စာရင်းပါ ပစ္စည်းများ၏ လက်ကျန်ကို ရေတွက်ထားသည့် အရေအတွက်ဖြင့် အစားထိုးမလား။')
-      : tr('Add these received quantities to stock now?', 'ယခုရရှိသည့် အရေအတွက်များကို လက်ကျန်တွင် ပေါင်းထည့်မလား။'))) return;
+      : tr('Add these received quantities to stock now?', 'ယခုရရှိသည့် အရေအတွက်များကို လက်ကျန်တွင် ပေါင်းထည့်မလား။')) + (packChanges ? '\n\n' + tr('The listed bundle changes will also be saved.', 'စာရင်းပါ တစ်တွဲပါရံ ပြောင်းလဲမှုများကိုပါ သိမ်းမည်။') : ''))) return;
     run('post', async () => {
       const { data } = await api.post(path(batch.id) + 'post/', { preview_version: batch.preview_version, confirmed: true });
-      updateBatch(data); setNotice(tr('Stock successfully updated.', 'ကုန်လက်ကျန် အောင်မြင်စွာ သွင်းပြီးပါပြီ။'));
+      updateBatch(data); setCatalog(null); setResults([]); invalidate();
+      setNotice(tr('Stock and any approved bundle changes successfully saved.', 'ကုန်လက်ကျန်နှင့် အတည်ပြုထားသော တစ်တွဲပါရံ ပြောင်းလဲမှုများ သိမ်းပြီးပါပြီ။'));
     });
   };
   const cancel = () => {
@@ -243,13 +275,18 @@ function ImportWorkspace({ admin }) {
           onChange={e => { const value = e.target.value; setEditing(old => ({ ...old, values: { ...old.values, [key]: value } })); setPriceError(''); }} />
       : money(r[key]);
     return <div className={rows.length > 20 ? "bsi-scroll bsi-long-table" : "bsi-scroll"}><table className={editable ? 'bsi-price-table' : undefined}>
-      <thead><tr>{choose && <th>{tr('Select','ရွေးရန်')}</th>}<th>{labels.sku}</th><th>{labels.product}</th>{admin && <th>{labels.cost}</th>}<th>{labels.wholesale}</th><th>{labels.retail}</th>{editable && <th>{tr('Price action','ဈေးနှုန်းပြင်ရန်')}</th>}</tr></thead>
+      <thead><tr>{choose && <th>{tr('Select','ရွေးရန်')}</th>}<th>{labels.sku}</th><th>{labels.product}</th>{admin && <th>{labels.cost}</th>}<th>{labels.wholesale}</th><th>{labels.retail}</th><th>{tr('Online wholesale bundle','အွန်လိုင်းလက်ကား တစ်တွဲပါရံ')}</th>{editable && <th>{tr('Price action','ဈေးနှုန်းပြင်ရန်')}</th>}</tr></thead>
       <tbody>{rows.map(r => <tr key={r.id} className={active(r) ? 'bsi-price-editing' : undefined}>
         {choose && <td><input type="checkbox" aria-label={r.sku} checked={selectedIds.has(r.id)} disabled={!!busy || !!editing} onChange={() => toggle(r)} /></td>}
         <td className="bsi-sku">{r.sku}</td><td>{r.product}<small>{r.variant}</small></td>
         {admin && <td>{cellPrice(r, 'cost_price', labels.cost)}</td>}
         <td>{cellPrice(r, 'wholesale_price', labels.wholesale)}</td>
         <td>{cellPrice(r, 'retail_price', labels.retail)}</td>
+        <td>{admin && editable && validPackSize(r[WHOLESALE_PACK_FIELD]) ?
+          <select className="bsi-pack-select" aria-label={tr('Bundle size','တစ်တွဲပါရံ') + ' · ' + r.sku}
+            value={r[WHOLESALE_PACK_FIELD]} disabled={!!busy || !!editing}
+            onChange={e => changeBundle([r], Number(e.target.value))}>{packOptions}</select>
+          : packLabel(r[WHOLESALE_PACK_FIELD])}</td>
         {editable && <td>{active(r) ? <div className="bsi-price-actions">
           <button type="button" className="bsi-primary" disabled={!!busy} onClick={savePriceEdit}>{tr('Save','သိမ်းရန်')}</button>
           <button type="button" disabled={!!busy} onClick={cancelPriceEdit}>{tr('Cancel','မသိမ်းဘဲပိတ်ရန်')}</button>
@@ -259,6 +296,7 @@ function ImportWorkspace({ admin }) {
     </table></div>;
   };
   const diff = batch?.preview_rows || [];
+  const packChanges = diff.filter(r => validPackSize(r.pack_before) && validPackSize(r.pack_after) && r.pack_before !== r.pack_after).length;
   const before = diff.reduce((s, r) => s + r.before, 0);
   const after = diff.reduce((s, r) => s + r.after, 0);
 
@@ -285,6 +323,16 @@ function ImportWorkspace({ admin }) {
       <section className="bsi-card">
         <h2>{tr('Select existing SKUs', 'ရှိပြီးသား SKU များ ရွေးရန်')}</h2>
         <form className="bsi-toolbar" onSubmit={e => { e.preventDefault(); doSearch(); }}><input aria-label="Search catalog" maxLength={100} value={search} disabled={!!busy || !!editing} onChange={e => setSearch(e.target.value)} placeholder={tr('Search by SKU, product, brand or P-code', 'SKU၊ အမည်၊ အမှတ်တံဆိပ်၊ P-code ဖြင့် ရှာပါ')} /><button disabled={!!busy || !!editing}><Search size={17} />{tr('Search', 'ရှာရန်')}</button></form>
+        {selected.length > 0 && <div className="bsi-bundle-toolbar">
+          <label>{tr('Set bundle size for selected SKUs','ရွေးထားသော SKU များ၏ တစ်တွဲပါရံ ပြင်ရန်')} ({count(selected.length)})
+            <select value={bulkPack} disabled={!!busy || !!editing} onChange={e => setBulkPack(e.target.value)}>
+              <option value="">{tr('Choose bundle size','တစ်တွဲပါရံ ရွေးပါ')}</option>{packOptions}
+            </select>
+          </label>
+          <button type="button" className="bsi-primary" disabled={!!busy || !!editing || bulkPack === '' || selected.some(r => !validPackSize(r[WHOLESALE_PACK_FIELD]))}
+            onClick={() => changeBundle(selected, Number(bulkPack))}>{tr('Apply to selected SKUs','ရွေးထားသမျှကို ပြောင်းရန်')}</button>
+          <small>{tr('All checked SKUs across pages are included; pasted codes are not included in this action. Prices and stock stay per pair.', 'စာမျက်နှာအားလုံးမှ ရွေးထားသော SKU များ ပါဝင်သည်။ ကူးထည့်ထားသော ကုဒ်များ မပါဝင်ပါ။ ဈေးနှုန်းနှင့် လက်ကျန်ကို တစ်ရံချင်းအတိုင်း ဆက်ထားပါမည်။')}</small>
+        </div>}
         {results.length > 0 && <>
           <div className="bsi-actions bsi-start">
             <button type="button" className="bsi-primary" disabled={!!busy || !!editing || search.trim() !== catalog?.search} onClick={selectAllMatches}>
@@ -320,7 +368,7 @@ function ImportWorkspace({ admin }) {
         <h2>{tr('Admin review', 'စီမံသူ စစ်ဆေးအတည်ပြုရန်')} · {review.rows.length} SKU</h2>
         <p>{tr('Check wholesale, retail and cost prices. Edit any incorrect price here, save it to the catalog and review again before approving.', 'လက်ကားဈေး၊ လက်လီဈေးနှင့် ဝယ်ဈေး စစ်ဆေးပါ။ မှားနေသော ဈေးနှုန်းများကို ဤနေရာတွင် ပြင်၍ သိမ်းပြီး အတည်မပြုမီ ပြန်စစ်ပါ။')}</p>
         {priceTable(review.rows, false, true)}
-        <label className="bsi-check"><input type="checkbox" disabled={!!busy || !!editing} checked={approved} onChange={e => setApproved(e.target.checked)} />{tr('I approve these products, prices, selected warehouse and stock operation.', 'ပစ္စည်း၊ ဈေးနှုန်း၊ ရွေးထားသော နေရာနှင့် သွင်းနည်းတို့ကို အတည်ပြုပါသည်။')}</label>
+        <label className="bsi-check"><input type="checkbox" disabled={!!busy || !!editing} checked={approved} onChange={e => setApproved(e.target.checked)} />{tr('I approve these products, prices, bundle sizes, selected warehouse and stock operation.', 'ပစ္စည်း၊ ဈေးနှုန်း၊ တစ်တွဲပါရံ၊ ရွေးထားသော နေရာနှင့် သွင်းနည်းတို့ကို အတည်ပြုပါသည်။')}</label>
         <button className="bsi-primary" disabled={!!busy || !!editing || !approved || !reference.trim()} onClick={doApprove}><CheckCircle2 size={18} />{tr('Approve batch', 'စာရင်း အတည်ပြုရန်')}</button>
       </section>}
     </div>}
@@ -337,7 +385,12 @@ function ImportWorkspace({ admin }) {
         <div className="bsi-actions"><h2>{batch.reference}</h2><Status value={batch.status} tr={tr}/></div>
         <div className="bsi-facts"><div><small>{tr('Warehouse','ဂိုဒေါင် / ဆိုင်')}</small><strong>{batch.location.name}</strong></div><div><small>{tr('Operation','သွင်းနည်း')}</small><strong>{modeLabel(batch.mode,tr)}</strong></div><div><small>{tr('Approved by','အတည်ပြုသူ')}</small><strong>{batch.approved_by}</strong></div><div><small>{tr('SKU count','SKU အရေအတွက်')}</small><strong>{batch.row_count}</strong></div></div>
         <details><summary>{tr('Approved product and price list','အတည်ပြုထားသော ပစ္စည်းနှင့် ဈေးနှုန်းစာရင်း')}</summary>{priceTable(batch.approved_rows)}</details>
-        {['APPROVED','STAGED'].includes(batch.status) && <div className="bsi-import-box"><h3>{tr('Download approved template','အတည်ပြုထားသော ဖိုင်ပုံစံ ရယူရန်')}</h3><p>{tr('Fill quantity in pairs only. Keep the reference, SKU and other details unchanged. All approved SKUs must appear once.', 'အရေအတွက်ကို ဖိနပ်ရံဖြင့်သာ ဖြည့်ပါ။ စာရင်းအမှတ်၊ SKU နှင့် အခြားအချက်များ မပြောင်းပါနှင့်။ SKU တစ်ခုစီ တစ်ကြိမ်သာ ပါရမည်။')}</p><div className="bsi-actions bsi-start"><button disabled={!!busy} onClick={() => download('xlsx')}><Download size={17}/>Excel (.xlsx)</button><button disabled={!!busy} onClick={() => download('csv')}><Download size={17}/>CSV (.csv)</button></div></div>}
+        {['APPROVED','STAGED'].includes(batch.status) && <div className="bsi-import-box"><h3>{tr('Download approved template','အတည်ပြုထားသော ဖိုင်ပုံစံ ရယူရန်')}</h3><p>{tr('Fill quantity in pairs only. Keep reference, SKU and prices unchanged. Include every approved SKU once.', 'အရေအတွက်ကို ဖိနပ်ရံဖြင့်သာ ဖြည့်ပါ။ စာရင်းအမှတ်၊ SKU နှင့် ဈေးနှုန်း မပြောင်းပါနှင့်။ အတည်ပြုထားသော SKU တစ်ခုစီ တစ်ကြိမ်သာ ပါရမည်။')}</p>
+        {batch.approved_rows?.every(r => validPackSize(r[WHOLESALE_PACK_FIELD])) ? <p className="bsi-bundle-help">{admin
+          ? tr('Admin: change online_wholesale_pack_size to 3–10 (0 disables online wholesale ordering). Blank or unchanged keeps the existing size. Updates take effect only after posting.', 'Admin: online_wholesale_pack_size တွင် ၃–၁၀ ရံ (၀ ဆိုလျှင် အွန်လိုင်းလက်ကားမှာယူမှု ပိတ်ထားမည်) ဖြည့်ပါ။ အလွတ်ထားလျှင် သို့မဟုတ် မပြောင်းလျှင် မူလအတိုင်း ဖြစ်မည်။ အတည်ပြုသွင်းပြီးမှ ပြောင်းပါမည်။')
+          : tr('Leave the bundle size column unchanged; only an admin may change bundle sizes.', 'တစ်တွဲပါရံ ကော်လံကို မပြောင်းပါနှင့်။ Admin သာ ပြင်နိုင်ပါသည်။')}</p>
+          : <p className="bsi-muted">{tr('Older approval: create a new approval to edit bundle sizes with stock.', 'ယခင်အတည်ပြုစာရင်း ဖြစ်ပါသည်။ လက်ကျန်နှင့်အတူ တစ်တွဲပါရံပြင်ရန် စာရင်းအသစ် အတည်ပြုပါ။')}</p>}
+        <div className="bsi-actions bsi-start"><button disabled={!!busy} onClick={() => download('xlsx')}><Download size={17}/>Excel (.xlsx)</button><button disabled={!!busy} onClick={() => download('csv')}><Download size={17}/>CSV (.csv)</button></div></div>}
       </section>
       {batch.can_upload && <section className="bsi-card">
         <h2>{tr('Upload completed file','ဖြည့်ပြီးသော ဖိုင်သွင်းရန်')}</h2>
@@ -347,9 +400,10 @@ function ImportWorkspace({ admin }) {
       {diff.length > 0 && <section className="bsi-card">
         <div className="bsi-actions"><h2>{batch.status === 'POSTED' ? tr('Posted stock changes','သွင်းပြီးသော လက်ကျန်') : tr('Stock change preview','လက်ကျန်အပြောင်းအလဲ ကြိုကြည့်ရန်')}</h2><span className="bsi-muted">{batch.upload_name}</span></div>
         <div className="bsi-facts"><div><small>{tr('Current / before','မသွင်းမီ')}</small><strong>{count(before)}</strong></div><div><small>{tr('After posting','သွင်းပြီးနောက်')}</small><strong>{count(after)}</strong></div><div><small>{tr('Net change','တိုး / လျော့')}</small><strong className={after-before<0?'bsi-negative':'bsi-positive'}>{after-before>0?'+':''}{count(after-before)}</strong></div><div><small>{tr('Uploaded by','ဖိုင်သွင်းသူ')}</small><strong>{batch.uploaded_by}</strong></div></div>
-        <div className={diff.length > 20 ? "bsi-scroll bsi-long-table" : "bsi-scroll"}><table><thead><tr><th>SKU</th><th>{labels.product}</th><th>{tr('Before','မသွင်းမီ')}</th><th>{batch.mode === 'COUNT' ? tr('Counted','ရေတွက်ရရှိ') : tr('Received','အသစ်ရရှိ')}</th><th>{tr('After','သွင်းပြီး')}</th></tr></thead><tbody>{diff.map(r => <tr key={r.variant_id}><td className="bsi-sku">{r.sku}</td><td>{r.product}<small>{r.variant}</small></td><td>{count(r.before)}</td><td>{count(r.quantity)}</td><td><strong>{count(r.after)}</strong></td></tr>)}</tbody></table></div>
+        <div className={diff.length > 20 ? "bsi-scroll bsi-long-table" : "bsi-scroll"}><table><thead><tr><th>SKU</th><th>{labels.product}</th><th>{tr('Before','မသွင်းမီ')}</th><th>{batch.mode === 'COUNT' ? tr('Counted','ရေတွက်ရရှိ') : tr('Received','အသစ်ရရှိ')}</th><th>{tr('After','သွင်းပြီး')}</th><th>{tr('Bundle change','တစ်တွဲပါရံ ပြောင်းလဲမှု')}</th></tr></thead><tbody>{diff.map(r => <tr key={r.variant_id}><td className="bsi-sku">{r.sku}</td><td>{r.product}<small>{r.variant}</small></td><td>{count(r.before)}</td><td>{count(r.quantity)}</td><td><strong>{count(r.after)}</strong></td><td>{validPackSize(r.pack_before) && validPackSize(r.pack_after) ? <strong className="bsi-pack-change">{packLabel(r.pack_before)} → {packLabel(r.pack_after)}</strong> : '—'}</td></tr>)}</tbody></table></div>
+        {packChanges > 0 && <div className="bsi-warning">{tr(`${packChanges} SKU bundle sizes will change (or have changed if posted). Quantities and prices are still per pair.`, `SKU ${packChanges} ခု၏ တစ်တွဲပါရံ ပြောင်းလဲမှု ပါဝင်ပါသည်။ အရေအတွက်နှင့် ဈေးနှုန်းသည် တစ်ရံချင်းအတိုင်း ဖြစ်ပါသည်။`)}</div>}
         {batch.status === 'STAGED' && !batch.can_post && <div className="bsi-warning">{batch.mode === 'COUNT' ? tr('An admin must review and approve these quantities before posting.','Admin က ရေတွက်ထားသော အရေအတွက်ကို စစ်ဆေးအတည်ပြုရမည်။') : tr('The uploader or an admin must post this receipt.','ဖိုင်သွင်းသူ သို့မဟုတ် Admin က လက်ကျန်သွင်းရမည်။')}</div>}
-        {batch.can_post && <><label className="bsi-check"><input type="checkbox" disabled={!!busy || !!file} checked={confirmPost} onChange={e => setConfirmPost(e.target.checked)} />{tr('I reviewed all quantities and confirm this stock update.','အရေအတွက်အားလုံး စစ်ဆေးပြီး လက်ကျန်သွင်းရန် အတည်ပြုပါသည်။')}</label><button className="bsi-primary" disabled={!!busy || !!file || !confirmPost} onClick={post}><CheckCircle2 size={18}/>{batch.mode === 'COUNT' ? tr('Approve & post physical count','ရေတွက်စာရင်း အတည်ပြုသွင်းရန်') : tr('Post received stock','ကုန်ရရှိစာရင်း သွင်းရန်')}</button></>}
+        {batch.can_post && <><label className="bsi-check"><input type="checkbox" disabled={!!busy || !!file} checked={confirmPost} onChange={e => setConfirmPost(e.target.checked)} />{tr('I reviewed all quantities and bundle changes and confirm this update.','အရေအတွက်နှင့် တစ်တွဲပါရံ ပြောင်းလဲမှုအားလုံး စစ်ဆေးပြီး အတည်ပြုပါသည်။')}</label><button className="bsi-primary" disabled={!!busy || !!file || !confirmPost} onClick={post}><CheckCircle2 size={18}/>{batch.mode === 'COUNT' ? tr('Approve & post physical count','ရေတွက်စာရင်း အတည်ပြုသွင်းရန်') : tr('Post received stock','ကုန်ရရှိစာရင်း သွင်းရန်')}</button></>}
         {batch.status === 'POSTED' && <div className="bsi-notice"><CheckCircle2 size={19}/>{tr('Posted by','သွင်းသူ')}: {batch.posted_by} · {stamp(batch.posted_at)}</div>}
       </section>}
       <section className="bsi-card"><div className="bsi-actions"><h2>{tr('Activity history','လုပ်ဆောင်မှု မှတ်တမ်း')}</h2>{batch.can_cancel && <button className="bsi-danger" disabled={!!busy} onClick={cancel}>{tr('Cancel batch','စာရင်း ပယ်ဖျက်ရန်')}</button>}</div><ul className="bsi-activity">{batch.events.map((e,i) => <li key={i}><strong>{{APPROVED:tr('Approved','အတည်ပြုပြီး'),UPLOADED:tr('Uploaded','ဖိုင်သွင်းပြီး'),POSTED:tr('Posted','လက်ကျန်သွင်းပြီး'),CANCELLED:tr('Cancelled','ပယ်ဖျက်ပြီး')}[e.action] || e.action}</strong> · {e.actor}<small>{stamp(e.created_at)}{e.details?.reason ? ' · ' + e.details.reason : ''}</small></li>)}</ul></section>

@@ -53,3 +53,20 @@ test('reject legacy, truncated, duplicate, malformed and overflowing all-results
   assert.throws(() => mergeStockSelection(full, [{id:MAX_STOCK_IMPORT_ROWS+1, sku:'EXTRA'}]), RangeError);
   assert.throws(() => allCatalogRows({results:[...full,{id:MAX_STOCK_IMPORT_ROWS+1, sku:'EXTRA'}], count:full.length+1}));
 });
+
+test('bundle bulk edits support 0 and all sizes 3–10, preserve exact selected identities', async () => {
+  const {bundleEditPayload, validPackSize} = await import('./bulkStockSelection.js');
+  const rows = [{id:1,sku:'P-1',online_wholesale_pack_size:4},{id:101,sku:'P-101',online_wholesale_pack_size:0}];
+  for (const n of [0,3,4,5,6,7,8,9,10]) {
+    assert.equal(validPackSize(n),true);
+    assert.deepEqual(bundleEditPayload(rows,n),{confirmed:true,pack_size:n,rows:[
+      {id:1,expected_sku:'P-1',expected_pack_size:4},{id:101,expected_sku:'P-101',expected_pack_size:0}]});
+  }
+  for (const n of [null,undefined,1,2,11,4.5,'4',false]) {
+    assert.equal(validPackSize(n),false);
+    assert.throws(()=>bundleEditPayload(rows,n));
+  }
+  assert.throws(()=>bundleEditPayload([{id:1,sku:'P-1'}],7));
+  assert.throws(()=>bundleEditPayload([rows[0],rows[0]],7));
+  assert.throws(()=>bundleEditPayload([],7));
+});

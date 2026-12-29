@@ -49,3 +49,19 @@ export function normalizeCatalogPrice(value) {
   if (/^[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]{1,2})?$/.test(text)) text = text.replaceAll(',', '');
   return /^[0-9]{1,8}(?:\.[0-9]{1,2})?$/.test(text) ? text : null;
 }
+
+export const WHOLESALE_PACK_FIELD = 'online_wholesale_pack_size';
+export const WHOLESALE_PACK_SIZES = [0, 3, 4, 5, 6, 7, 8, 9, 10];
+export function validPackSize(value) {
+  return WHOLESALE_PACK_SIZES.includes(value);
+}
+
+export function bundleEditPayload(rows, size) {
+  if (!validPackSize(size) || !validRows(rows) || !rows.length || rows.length > MAX_STOCK_IMPORT_ROWS ||
+      rows.some(r => !validPackSize(r[WHOLESALE_PACK_FIELD]) || !r.sku)) {
+    throw new Error('Refresh the selected SKUs before changing bundle sizes.');
+  }
+  return { confirmed: true, pack_size: size, rows: rows.map(r => ({
+    id: r.id, expected_sku: r.sku, expected_pack_size: r[WHOLESALE_PACK_FIELD],
+  })) };
+}
