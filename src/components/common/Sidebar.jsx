@@ -53,6 +53,7 @@ const navConfig = [
     title: "Administration",
     roles: ["ADMIN"],
     items: [
+      { name: "Online Orders", path: "/online-orders", icon: "🛍️" },
       { name: "Returns & Exchanges", path: "/returns", icon: "🔄" },
       { name: "Staff Management", path: "/staff", icon: "🛡️" },
       { name: "Viber Publishing", path: "/viber", icon: "💬" },
@@ -64,7 +65,7 @@ const navConfig = [
 export default function Sidebar() {
   const { business } = useBusinessBranding(); // CHUE_BUSINESS_BRANDING_V1
   const { t, language } = useLanguage();
-  const navLabel = name => language === "my" && name === "Bulk Product Creation" ? "ပစ္စည်းအသစ် အစုလိုက်ဖန်တီးရန်" : language === "my" && name === "Bulk Stock Import" ? "ကုန်လက်ကျန် အစုလိုက်သွင်းရန်" : language === "my" && name === "Viber Publishing" ? "Viber ကြော်ငြာတင်ရန်" : language === "my" && name === "Viber Order Assistant" ? "Viber အော်ဒါ လက်ခံရန်" : t(name);
+  const navLabel = name => language === "my" && name === "Online Orders" ? "အွန်လိုင်းအော်ဒါများ" : language === "my" && name === "Bulk Product Creation" ? "ပစ္စည်းအသစ် အစုလိုက်ဖန်တီးရန်" : language === "my" && name === "Bulk Stock Import" ? "ကုန်လက်ကျန် အစုလိုက်သွင်းရန်" : language === "my" && name === "Viber Publishing" ? "Viber ကြော်ငြာတင်ရန်" : language === "my" && name === "Viber Order Assistant" ? "Viber အော်ဒါ လက်ခံရန်" : t(name);
   const location = useLocation();
   const navigate = useNavigate();
   const [isCollapsed, setIsCollapsed] = useState(() => window.matchMedia("(max-width: 1280px)").matches);

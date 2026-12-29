@@ -1,0 +1,50 @@
+.online-orders{max-width:1200px;margin:auto;padding:24px;color:#172238;display:grid;gap:16px}.oo-header,.oo-card-head,.oo-footer,.oo-actions,.oo-pages,.oo-filters{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.oo-header,.oo-footer,.oo-pages{justify-content:space-between}.oo-header h1{font-size:26px;font-weight:750;margin:0}.oo-header p{color:#64748b;margin:6px 0}.online-orders button{border:1px solid #cbd5e1;background:white;border-radius:9px;padding:10px 14px;font-weight:650;cursor:pointer}.online-orders button:disabled{opacity:.5;cursor:not-allowed}.oo-filters button[aria-pressed=true],.online-orders .oo-approve{background:#2462e9;color:white;border-color:#2462e9}.online-orders .oo-reject{color:#b42318;border-color:#fecaca}.oo-card,.oo-empty{border:1px solid #dce4ef;border-radius:14px;background:white;padding:16px;display:grid;gap:14px}.oo-card-head small,.oo-scroll small{color:#64748b}.oo-card-head small{margin-left:auto}.oo-status{font-size:12px;padding:4px 10px;border-radius:20px;background:#fff1cf;color:#855b00}.oo-status.approved{background:#dcfce7;color:#166534}.oo-status.rejected{background:#fee2e2;color:#9b1c1c}.oo-contact p{margin:5px 0;color:#475569;overflow-wrap:anywhere}.oo-scroll{overflow-x:auto}.oo-scroll table{width:100%;border-collapse:collapse;text-align:left;min-width:460px}.oo-scroll td,.oo-scroll th{padding:10px;border-bottom:1px solid #e2e8f0}.oo-scroll th{font-size:13px;color:#475569;background:#f5f7fa}.oo-scroll small{display:block;margin-top:4px}.oo-footer strong{font-size:17px}.oo-error,.oo-notice{padding:12px;border-radius:10px;background:#fef2f2;color:#a52222}.oo-notice{background:#e7f9ee;color:#17613b}.online-orders a{color:#245cce;text-decoration:underline}@media(max-width:600px){.online-orders{padding:12px}.oo-card{padding:12px}.oo-actions{width:100%;justify-content:flex-end}.oo-header h1{font-size:21px}}
+
+/* Online Orders: readable button text in both languages */
+.online-orders button {
+  color: #172238;
+  background: #ffffff;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.75;
+  min-height: 44px;
+  opacity: 1;
+}
+
+.online-orders button:not(:disabled):hover {
+  background: #eff5ff;
+  border-color: #93b5fc;
+}
+
+.online-orders .oo-filters button[aria-pressed="true"],
+.online-orders button.oo-approve {
+  background: #245ce0;
+  color: #ffffff;
+  border-color: #245ce0;
+}
+
+.online-orders .oo-filters button[aria-pressed="true"]:not(:disabled):hover,
+.online-orders button.oo-approve:not(:disabled):hover {
+  background: #1d4fc8;
+  color: #ffffff;
+}
+
+.online-orders button.oo-reject {
+  color: #b42318;
+  background: #fff5f5;
+  border-color: #fecaca;
+}
+
+.online-orders button:disabled {
+  color: #475569;
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+.online-orders button:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 3px;
+}
