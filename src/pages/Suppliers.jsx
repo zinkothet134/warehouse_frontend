@@ -130,11 +130,16 @@ export default function Suppliers() {
             <T text={"Manage your vendors and warehouse partners."} /></p>
         </div>
 
+        <div style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center"}}>
+        {isAdmin && <Link to="/purchasing/payable-dashboard" style={{...styles.retryButton,textDecoration:"none",color:"#16473c",borderColor:"#c8d9d2"}}>
+          {tx("Supplier Payable Dashboard","ပေးသွင်းသူ ပေးရန်ကျန်ငွေစာရင်း")}
+        </Link>}
         <Link to="/purchasing/suppliers/add" style={{ textDecoration: "none" }}>
           <button style={styles.addButton}>
             <Plus size={18} />
             <T text={"Add Supplier"} /></button>
         </Link>
+        </div>
       </div>
 
       {/* STATS */}

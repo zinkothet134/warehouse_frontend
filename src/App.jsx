@@ -28,6 +28,7 @@ import BrandsCategories from "./pages/BrandsCategories";
 import Layout from "./components/common/Layout";
 import "./App.css";
 import Suppliers from "./pages/Suppliers";
+import SupplierPayableDashboard from "./pages/SupplierPayableDashboard";
 import AddSupplier from "./pages/AddSupplier";
 import EditSupplierModal from "./pages/EditSupplier";
 import PurchaseOrders from "./pages/PurchaseOrders";
@@ -102,6 +103,7 @@ function App() {
           {/* 👈 This will now load your real table */}
           <Route path="products/attributes" element={<BrandsCategories />} />
           <Route path="purchasing/suppliers" element={<Suppliers />} />
+          <Route path="purchasing/payable-dashboard" element={<SupplierPayableDashboard />} />
           <Route path="purchasing/suppliers/add" element={<AddSupplier />} />
           <Route
             path="purchasing/purchase-orders"
