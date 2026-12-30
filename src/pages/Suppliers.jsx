@@ -14,6 +14,7 @@ import {
 import { Link } from "react-router-dom";
 import { jwtDecode } from "jwt-decode";
 import SupplierStatementModal from "../components/purchasing/SupplierStatementModal";
+import SupplierPaymentCentre from "../components/purchasing/SupplierPaymentCentre";
 import DeleteSupplierModal from "./DeleteSupplier";
 import EditSupplierModal from "./EditSupplier";
 import api from "../libs/api";
@@ -27,6 +28,7 @@ export default function Suppliers() {
   let isAdmin = false;
   try { isAdmin = jwtDecode(localStorage.getItem("access") || "").role === "ADMIN"; } catch {}
   const [statementSupplier, setStatementSupplier] = useState(null);
+  const [paymentSupplier, setPaymentSupplier] = useState(null);
   const [suppliers, setSuppliers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -297,6 +299,9 @@ export default function Suppliers() {
                       {tx("Manage opening balance / record payment", "စာရင်းဟောင်း ပေးရန်ငွေ / ငွေပေးချေမှု မှတ်တမ်းတင်ရန်")}
                     </a>
                   )}
+                  {isAdmin && <button type="button" style={{...styles.retryButton, marginTop: 10, width: "100%", color: "#fff", background: "#16473c", borderColor: "#16473c"}} onClick={() => setPaymentSupplier(supplier)}>
+                    {tx("Supplier Payment Centre", "ပေးသွင်းသူ ငွေပေးချေမှု")}
+                  </button>}
                   {isAdmin && <button type="button" style={{...styles.retryButton, marginTop: 10, width: "100%", color: "#16473c", borderColor: "#c8d9d2"}} onClick={() => setStatementSupplier(supplier)}>
                     {tx("Supplier statement / slip", "ပေးသွင်းသူ စာရင်းရှင်း Slip")}
                   </button>}
@@ -334,6 +339,7 @@ export default function Suppliers() {
         >
           <T text={"Next →"} /></button>
       </div>
+      {paymentSupplier && <SupplierPaymentCentre key={paymentSupplier.id} supplier={paymentSupplier} onClose={()=>setPaymentSupplier(null)} onRecorded={retryLoading} />}
       {statementSupplier && <SupplierStatementModal key={statementSupplier.id} supplier={statementSupplier} onClose={() => setStatementSupplier(null)} />}
       {/* DELETE MODAL */}
       <DeleteSupplierModal
