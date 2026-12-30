@@ -1,0 +1,51 @@
+.ss-overlay{position:fixed;inset:0;z-index:1600;background:#14242099;display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:20px;color:#172b26;box-sizing:border-box}
+.ss-card{width:min(900px,100%);background:white;border-radius:18px;padding:22px;box-sizing:border-box;box-shadow:0 20px 55px #0003;overflow-wrap:anywhere}
+.ss-card h2,.ss-card h3,.ss-card h4{margin:0 0 8px;color:#16473c;line-height:1.65}
+.ss-card p{margin:6px 0;line-height:1.7}
+.ss-toolbar{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;margin-bottom:16px}
+.ss-controls{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;margin:12px 0}
+.ss-card label{display:flex;flex-direction:column;gap:3px;font-size:13px}
+.ss-card button,.ss-card input[type=date],.ss-file{border:1px solid #c8d9d2;border-radius:8px;background:white;color:#16473c;font:inherit;padding:9px 12px;min-height:42px;box-sizing:border-box}
+.ss-card button,.ss-file{cursor:pointer;font-weight:600}
+.ss-card button:disabled{opacity:.5;cursor:not-allowed}
+.ss-card button.ss-primary{background:#16473c;color:white;border-color:#16473c}
+.ss-slip{border:1px solid #dbe6e0;border-radius:12px;padding:20px;margin-top:16px}
+.ss-slip>h2,.ss-slip>h3{text-align:left}
+.ss-summary{margin:20px 0}
+.ss-summary>div,.ss-row{display:flex;align-items:baseline;justify-content:space-between;gap:14px;border-bottom:1px solid #e1e9e4;padding:10px 0;line-height:1.8;font-size:14px}
+.ss-summary dd{margin:0;font-weight:700;white-space:nowrap}
+.ss-summary>div.ss-total{background:#16473c;color:white;padding:12px;border-radius:9px;font-size:16px;font-weight:700}
+.ss-row strong{flex-shrink:0;max-width:48%;text-align:right;overflow-wrap:anywhere}
+.ss-order{margin:12px 0 20px;border:1px solid #dbe6e0;padding:12px;border-radius:8px}
+.ss-proof{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px}
+.ss-proof small{max-width:100%;overflow-wrap:anywhere}
+.ss-file{position:relative;overflow:hidden;display:inline-flex!important;justify-content:center}
+.ss-file:focus-within{outline:2px solid #16473c}
+.ss-file input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+.ss-notes,.ss-alert{background:#fff5e6;padding:12px;color:#80450f;border-radius:8px;font-size:13px;margin-top:16px}
+@media(max-width:550px){.ss-overlay{padding:8px}.ss-card{padding:12px}.ss-slip{padding:12px}.ss-summary>div,.ss-row{flex-wrap:wrap;gap:4px}.ss-row strong{max-width:100%}}
+@media print{
+  @page{margin:12mm}
+  body.supplier-statement-print> *:not(.ss-overlay){display:none!important}
+  body.supplier-statement-print,html:has(body.supplier-statement-print){overflow:visible!important;height:auto!important;margin:0!important}
+  .ss-overlay,.ss-card,.ss-slip{position:static!important;display:block!important;width:100%!important;max-width:none!important;height:auto!important;overflow:visible!important;background:white!important;padding:0!important;margin:0!important;box-shadow:none!important;border:0!important}
+  .ss-no-print{display:none!important}
+  .ss-row,.ss-summary>div,.ss-notes p{break-inside:avoid}
+  .ss-card h2,.ss-card h3,.ss-card h4{break-after:avoid}
+  .ss-summary>div.ss-total{background:white!important;color:#16473c!important;border:2px solid #16473c}
+  .ss-notes{background:white!important;color:#222!important}
+}
+
+.ss-picker{border:1px solid #c8d9d2;border-radius:12px;padding:14px;margin:16px 0;background:#f7faf8}
+.ss-search{flex:1 1 240px;min-width:0;border:1px solid #c8d9d2;border-radius:8px;padding:10px;color:#172b26;background:white;font:inherit;min-height:42px}
+.ss-po-list{max-height:340px;overflow:auto;border:1px solid #dbe6e0;border-radius:8px;margin:10px 0;background:white}
+.ss-card label.ss-po-option,.ss-card label.ss-paper-option{display:flex;flex-direction:row;align-items:flex-start;gap:10px;padding:12px;cursor:pointer;border-bottom:1px solid #dbe6e0;font-size:14px}
+.ss-po-option:last-child{border-bottom:0!important}
+.ss-po-option input,.ss-paper-option input{width:20px;height:20px;accent-color:#16473c;flex-shrink:0;margin-top:3px}
+.ss-po-option>div{min-width:0;flex:1}
+.ss-po-option p{font-size:13px;line-height:1.6}
+.ss-po-option small{color:#475569;line-height:1.6}
+.ss-po-ineligible{background:#f4f5f5;cursor:default!important}
+.ss-paper-option{margin-bottom:12px}
+.ss-scope{background:#edf5ef;border:1px solid #c8d9d2;border-radius:8px;padding:10px;color:#16473c}
+@media print{.ss-scope{background:white!important}}

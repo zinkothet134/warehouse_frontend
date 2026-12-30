@@ -1,0 +1,52 @@
+.ss-share-slip{--ss-ink:#182d26;--ss-green:#16473c;--ss-line:#d9e4de;color:var(--ss-ink);background:#fff;border:1px solid var(--ss-line);border-top:6px solid var(--ss-green);border-radius:8px;padding:22px;margin:16px 0;box-sizing:border-box;font-family:"Noto Sans",Arial,"Noto Sans Myanmar","Myanmar Text","Pyidaungsu","Myanmar Sangam MN",system-ui,sans-serif;font-size:14px;line-height:1.65;font-variant-numeric:tabular-nums}
+.ss-share-header{border-bottom:1px solid var(--ss-line);padding-bottom:14px}
+.ss-share-brand{font-size:19px;font-weight:750;color:var(--ss-green);line-height:1.6}
+.ss-share-header h2{font-size:25px;line-height:1.6;margin:6px 0 14px;color:var(--ss-ink)}
+.ss-share-meta{display:grid;grid-template-columns:1fr auto;gap:14px;align-items:start}
+.ss-share-meta span{display:block;font-size:12px;color:#53685e}
+.ss-share-meta strong{display:block;font-size:17px;color:var(--ss-ink)}
+.ss-share-meta>div:last-child{text-align:right}
+.ss-share-period{font-size:12px;color:#53685e;margin-top:10px;overflow-wrap:anywhere}
+.ss-share-section{margin-top:18px}
+.ss-share-heading{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:8px}
+.ss-share-heading h3,.ss-share-recap h3{font-size:17px;color:var(--ss-green);margin:0;line-height:1.65}
+.ss-share-heading span{color:#53685e;font-size:12px}
+.ss-share-table-wrap{overflow-x:auto}
+.ss-share-table{width:100%;table-layout:fixed;border-collapse:collapse;color:var(--ss-ink);font-size:13px}
+.ss-share-table th{background:#eaf2ed;color:var(--ss-green);font-weight:700;text-align:left}
+.ss-share-table th,.ss-share-table td{border-bottom:1px solid var(--ss-line);padding:9px 6px;vertical-align:top;white-space:pre-line;overflow-wrap:anywhere;line-height:1.65}
+.ss-share-table td:first-child{color:#53685e;font-size:12px}
+.ss-share-table th.numeric,.ss-share-table td.numeric{text-align:right}
+.ss-share-table td:last-child{font-weight:650}
+.ss-share-purchases col:nth-child(1){width:18%}.ss-share-purchases col:nth-child(2){width:30%}.ss-share-purchases col:nth-child(3){width:9%}.ss-share-purchases col:nth-child(4){width:20%}.ss-share-purchases col:nth-child(5){width:23%}
+.ss-share-transactions col:nth-child(1){width:22%}.ss-share-transactions col:nth-child(2){width:17%}.ss-share-transactions col:nth-child(3){width:35%}.ss-share-transactions col:nth-child(4){width:26%}
+.ss-share-empty{text-align:center;color:#64746b!important;font-weight:400!important}
+.ss-share-recap{margin-top:22px;border-top:1px solid var(--ss-line);padding-top:14px}
+.ss-share-recap dl{margin:8px 0 0}
+.ss-share-recap dl>div,.ss-share-extra{display:flex;justify-content:space-between;align-items:baseline;gap:15px;padding:5px 0}
+.ss-share-recap dd{margin:0;text-align:right;font-weight:650;overflow-wrap:anywhere;flex-shrink:0;max-width:48%}
+.ss-share-due{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:var(--ss-green);color:white;padding:15px;margin-top:12px;border-radius:7px}
+.ss-share-due strong{font-size:14px;max-width:60%}
+.ss-share-due b{font-size:24px;overflow-wrap:anywhere;line-height:1.6}
+.ss-share-due small{font-size:13px}
+.ss-share-extra{font-size:12px;padding-top:10px;color:#53685e}
+.ss-share-warning{margin-top:12px;border:1px solid #eacb92;background:#fff7e8;color:#81470b;padding:9px 12px;font-size:12px}
+.ss-share-warning p{margin:3px 0}
+.ss-share-slip footer{margin-top:14px;text-align:center;font-size:11px;color:#53685e;line-height:1.7}
+.ss-admin-details{margin:16px 0;color:#16473c;border:1px solid #dbe6e0;border-radius:9px;padding:12px}
+.ss-admin-details summary{font-weight:650;cursor:pointer;line-height:1.7}
+@media screen and (max-width:580px){.ss-share-slip{padding:12px}.ss-share-header h2{font-size:20px}.ss-share-meta strong{font-size:15px}.ss-share-table{min-width:525px}.ss-share-table th,.ss-share-table td{padding:7px 5px}.ss-share-due strong{max-width:100%}.ss-share-due b{font-size:21px}}
+@media print{
+ .ss-share-slip{margin:0!important;padding:0!important;border:0!important;border-top:4px solid #16473c!important;border-radius:0!important;font-size:11pt;max-width:none!important;background:white!important}
+ .ss-share-header{padding-top:8px;break-inside:avoid}
+ .ss-share-table-wrap{overflow:visible!important}
+ .ss-share-table{font-size:10pt;min-width:0!important}
+ .ss-share-table thead{display:table-header-group}
+ .ss-share-table tr{break-inside:avoid;page-break-inside:avoid}
+ .ss-share-heading{break-after:avoid}
+ .ss-share-recap h3{break-after:avoid}
+ .ss-share-recap dl>div,.ss-share-due,.ss-share-extra,.ss-share-warning p{break-inside:avoid}
+ .ss-share-due{background:#eaf2ed!important;color:#16473c!important;border:2px solid #16473c!important}
+ .ss-share-table th{background:#eaf2ed!important}
+ .ss-share-slip{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}

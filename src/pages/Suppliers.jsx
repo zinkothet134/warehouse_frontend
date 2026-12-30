@@ -12,6 +12,8 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { Link } from "react-router-dom";
+import { jwtDecode } from "jwt-decode";
+import SupplierStatementModal from "../components/purchasing/SupplierStatementModal";
 import DeleteSupplierModal from "./DeleteSupplier";
 import EditSupplierModal from "./EditSupplier";
 import api from "../libs/api";
@@ -22,6 +24,9 @@ export default function Suppliers() {
   const t = useT();
   const { language } = useLanguage();
   const tx = (en, my) => language === "my" ? my : en;
+  let isAdmin = false;
+  try { isAdmin = jwtDecode(localStorage.getItem("access") || "").role === "ADMIN"; } catch {}
+  const [statementSupplier, setStatementSupplier] = useState(null);
   const [suppliers, setSuppliers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -292,6 +297,9 @@ export default function Suppliers() {
                       {tx("Manage opening balance / record payment", "စာရင်းဟောင်း ပေးရန်ငွေ / ငွေပေးချေမှု မှတ်တမ်းတင်ရန်")}
                     </a>
                   )}
+                  {isAdmin && <button type="button" style={{...styles.retryButton, marginTop: 10, width: "100%", color: "#16473c", borderColor: "#c8d9d2"}} onClick={() => setStatementSupplier(supplier)}>
+                    {tx("Supplier statement / slip", "ပေးသွင်းသူ စာရင်းရှင်း Slip")}
+                  </button>}
                   {Number(supplier.unverified_po_count) > 0 && <p style={styles.payableWarning}>
                     {supplier.unverified_po_count} {tx("unverified POs excluded.", "မစစ်ဆေးရသေးသော ကုန်မှာစာ မပါဝင်ပါ။")}
                   </p>}
@@ -326,6 +334,7 @@ export default function Suppliers() {
         >
           <T text={"Next →"} /></button>
       </div>
+      {statementSupplier && <SupplierStatementModal key={statementSupplier.id} supplier={statementSupplier} onClose={() => setStatementSupplier(null)} />}
       {/* DELETE MODAL */}
       <DeleteSupplierModal
         supplier={deleteSupplier}

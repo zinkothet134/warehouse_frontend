@@ -226,7 +226,7 @@ export default function PurchaseOrderFinanceModal({ orderId, onClose, onUpdated,
                           </label>
                           <label><T text="Payment Method" />
                             <select style={s.input} value={payment.method} disabled={saving} onChange={e => setPayment(prev => ({ ...prev, method: e.target.value }))}>
-                              <option value="CASH"><T text="Cash" /></option><option value="BANK"><T text="Bank Transfer" /></option>
+                              <option value="CASH"><T text="Cash" /></option><option value="BANK"><T text="Bank Transfer" /></option><option value="KPAY">KPay</option><option value="AYA_PAY">AYA Pay</option>
                               <option value="CARD"><T text="Card" /></option><option value="OTHER"><T text="Other" /></option>
                             </select>
                           </label>
