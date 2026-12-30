@@ -310,7 +310,7 @@ export default function OrderHistory() {
                   </td>
                   <td style={styles.td}>{t(order.order_type || "RETAIL")}</td>
                   <td style={styles.td}>{order.payment_method ? t(({CASH:"Cash", CARD:"Card", BANK:"Bank", KPAY:"KPay", AYA_PAY:"AYA Pay", TRANSFER:"Bank / Mobile Transfer", BANK_TRANSFER:"Bank / Mobile Transfer"}[order.payment_method] || order.payment_method)) : "—"}</td>
-                  <td style={styles.td}><strong>{money(order.total_amount)}</strong>{Number(order.return_allowance)>0&&<div style={{fontSize:12}}>{t("Adjusted total")}: {money(order.adjusted_total)}</div>}</td>
+                  <td style={styles.td}><strong>{money(order.total_amount)}</strong>{Number(order.delivery_fee)>0&&<div style={{fontSize:12}}>{t("Includes delivery fee")}: {money(order.delivery_fee)}</div>}{Number(order.return_allowance)>0&&<div style={{fontSize:12}}>{t("Adjusted total")}: {money(order.adjusted_total)}</div>}</td>
                   <td style={styles.td}>{order.payment_status === "UNVERIFIED" ? "—" : money(order.amount_paid)}</td>
                   <td style={{ ...styles.td, color: Number(order.balance_due) > 0 ? "#b91c1c" : "#475569", fontWeight: 700 }}>
                     {money(order.balance_due)}

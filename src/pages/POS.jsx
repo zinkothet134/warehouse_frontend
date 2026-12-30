@@ -46,6 +46,8 @@ const canCurrentUserOverridePrice = () => {
   }
 };
 
+import {deliveryFeeCents, MAX_ORDER_CENTS} from "../libs/deliveryFee.js";
+
 export default function POS() {
   const { t, language } = useLanguage();
   const canOverrideUnitPrice = canCurrentUserOverridePrice();
@@ -110,6 +112,8 @@ export default function POS() {
 
   const [saleMode, setSaleMode] = useState("RETAIL");
   const [paymentMethod, setPaymentMethod] = useState("CASH");
+  const [deliveryEnabled, setDeliveryEnabled] = useState(false);
+  const [deliveryInput, setDeliveryInput] = useState("");
   const [paymentMode, setPaymentMode] = useState("FULL");
   const [amountPaidInput, setAmountPaidInput] = useState("0");
   const [debtConsent, setDebtConsent] = useState("");
@@ -411,11 +415,15 @@ export default function POS() {
       toMinorUnits(item.price_at_sale) === null ||
       toMinorUnits(item.price_at_sale) <= 0,
   );
-  const cartTotalMinor = cart.reduce(
+  const merchandiseMinor = cart.reduce(
     (sum, item) =>
       sum + (toMinorUnits(item.price_at_sale) || 0) * (Number(item.quantity) || 0),
     0,
   );
+  const feeMinor = deliveryFeeCents(deliveryEnabled, deliveryInput, canOverrideUnitPrice);
+  const cartTotalMinor = merchandiseMinor + (feeMinor ?? 0);
+  const invalidDelivery = feeMinor === null || cartTotalMinor > MAX_ORDER_CENTS;
+  const deliveryError = language === "my" ? "မှန်ကန်သော ပို့ဆောင်ခ ထည့်ပါ သို့မဟုတ် အမှန်ခြစ်ဖြုတ်ပါ။" : "Enter a valid delivery fee or uncheck the option.";
   const cartTotal = cartTotalMinor / 100;
   const paidMinor =
     paymentMode === "FULL" ? cartTotalMinor : toMinorUnits(amountPaidInput);
@@ -485,6 +493,7 @@ export default function POS() {
   };
 
   const clearCart = () => {
+    setDeliveryEnabled(false); setDeliveryInput("");
     setDebtConsent("");
     setSelectedCustomerId(null); setCart([]); setCustomerName(""); setCustomerDetails({ email: "default@gmail.com", phone: "", address: "" });
     setPaymentMethod("CASH"); setPaymentMode("FULL"); setAmountPaidInput("0"); setPaymentDueDate(""); setPaymentNotes("");
@@ -504,6 +513,9 @@ export default function POS() {
     if (operationGate.current || uncertainDraft || draftSavePending || standardCheckoutPending || connectionBlocked) return;
     if (cart.length && !window.confirm(t("Replace the current cart? Unsaved changes will be lost."))) return;
     const x = d.snapshot;
+    const hasFee = Number(x.delivery_fee || 0) > 0;
+    if (hasFee && !canOverrideUnitPrice) { setDraftsOpen(false); setDraftError(deliveryError); return; }
+    setDeliveryEnabled(hasFee); setDeliveryInput(hasFee ? String(x.delivery_fee) : "");
     setCart(x.items.map(i => ({...i, retail_price:Number(i.retail_price), wholesale_price:Number(i.wholesale_price)})));
     setDebtConsent("");
     setSelectedCustomerId(x.customer_id || null); setSaleMode(x.order_type); setCustomerName(x.customer_name || "");
@@ -516,6 +528,7 @@ export default function POS() {
   const saveDraft = async () => {
     if (operationGate.current || !cart.length || uncertainDraft || debtPending || standardCheckoutPending || connectionBlocked) return;
     setDraftError("");
+    if (invalidDelivery) {setDraftError(deliveryError);return;}
     if (hasInvalidCartPrice || cart.some(i=>!Number.isInteger(Number(i.quantity))||Number(i.quantity)<1)) {setDraftError(t("Enter valid cart quantities and prices before saving."));return;}
     if (!window.crypto?.randomUUID) {setDraftError(t("A secure browser is required to save drafts."));return;}
     const id=draft?.id || pendingDraftId.current || window.crypto.randomUUID(); pendingDraftId.current=id;
@@ -524,7 +537,7 @@ export default function POS() {
       await api.put(`sales/cart-drafts/${id}/`,{revision:draft?.revision ?? null,snapshot:{
         items:cart.map(i=>({variant:i.variant,quantity:Number(i.quantity),price_at_sale:priceString(i.price_at_sale),price_overridden:!!i.price_overridden})),
         customer_id:selectedCustomerId,customer_name:customerName,customer_email:customerDetails.email,customer_phone:customerDetails.phone,customer_address:customerDetails.address,
-        order_type:saleMode,payment_method:paymentMethod,payment_mode:paymentMode,amount_paid_input:amountPaidInput,payment_due_date:paymentDueDate||null,payment_notes:paymentNotes
+        delivery_fee:priceString(feeMinor/100),order_type:saleMode,payment_method:paymentMethod,payment_mode:paymentMode,amount_paid_input:amountPaidInput,payment_due_date:paymentDueDate||null,payment_notes:paymentNotes
       }});
       // Hold and clear the working cart only after server confirms the save.
       clearCart(); showToast(t("Draft saved. No stock or payment recorded."),"success");
@@ -548,6 +561,7 @@ export default function POS() {
     }
     setCheckoutError(null);
 
+    if (invalidDelivery) {setCheckoutError(deliveryError);return;}
     if (hasNegotiatedPrice && !canOverrideUnitPrice) {
       setCheckoutError("Only a business Admin can override a POS unit price.");
       return;
@@ -607,6 +621,7 @@ export default function POS() {
         customer_email: customerDetails.email.trim().toLowerCase() === "default@gmail.com" ? "" : customerDetails.email,
         customer_phone: customerDetails.phone,
         customer_address: customerDetails.address,
+        delivery_fee: priceString(feeMinor/100),
         order_type: saleMode,
         payment_method: paymentMethod,
         items: cart.map((item) => ({
@@ -647,6 +662,9 @@ export default function POS() {
       const response = draft ? await api.post(`sales/cart-drafts/${draft.id}/checkout/`, {revision:draft.revision,checkout:payload}) : await api.post("sales/orders/", payload);
       const savedOrderId = response.data?.id;
       if (savedOrderId == null) throw new Error("Missing order ID");
+      // An old/incompatible backend may ignore a new field. Do not silently
+      // clear the cart or retry a possibly completed sale.
+      if (feeMinor>0 && toMinorUnits(response.data?.delivery_fee)!==feeMinor) throw Error("Delivery fee not confirmed");
       if (standardAttempt) clearPendingStandardCheckout();
       if (debtReference) {
         try { localStorage.removeItem(debtPendingKey); setDebtPending(""); } catch { /* keep warning until manually verified */ }
@@ -660,6 +678,7 @@ export default function POS() {
       showToast("Sale completed successfully!", "success");
       setDraft(null); pendingDraftId.current=null; setUncertainDraft(false);
       setCart([]);
+      setDeliveryEnabled(false); setDeliveryInput("");
       setSelectedCustomerId(null);
       setCustomerName("");
       setCustomerDetails({ email: "default@gmail.com", phone: "", address: "" });
@@ -990,6 +1009,13 @@ export default function POS() {
             <option value="AYA_PAY">{t("AYA Pay")}</option>
           </select>
 
+          {canOverrideUnitPrice && <div style={styles.paymentPanel}>
+            <div style={styles.paymentPanelHeader}>{language==="my"?"ပို့ဆောင်ခ":"Delivery fee"}</div>
+            <div>{language==="my"?"ပစ္စည်းတန်ဖိုး":"Merchandise subtotal"}: {formatPrice(merchandiseMinor/100)} MMK</div>
+            <label style={styles.checkboxLabel}><input type="checkbox" checked={deliveryEnabled} disabled={isCheckingOut||draftBusy||draftSavePending||uncertainDraft||standardCheckoutPending||!!debtPending} onChange={e=>{setDeliveryEnabled(e.target.checked);setDeliveryInput("");setCheckoutError(null);}}/>{language==="my"?"ပို့ဆောင်ခ ထည့်ရန်":"Add delivery fee"}</label>
+            {deliveryEnabled && <label style={styles.smallLabel}>{language==="my"?"ပို့ဆောင်ခ (ကျပ်)":"Delivery fee (MMK)"}<input style={styles.input} type="text" inputMode="decimal" value={deliveryInput} disabled={isCheckingOut||draftBusy||draftSavePending||uncertainDraft||standardCheckoutPending||!!debtPending} onChange={e=>{setDeliveryInput(e.target.value);setCheckoutError(null);}} aria-invalid={invalidDelivery}/></label>}
+            {invalidDelivery && <div role="alert" style={{color:"#b91c1c"}}>{deliveryError}</div>}
+          </div>}
           <div style={styles.paymentPanel}>
             <div style={styles.paymentPanelHeader}><T text={"Customer payment"} /></div>
             <label style={styles.checkboxLabel}>
@@ -1092,13 +1118,13 @@ export default function POS() {
           <button
             type="button"
             disabled={cart.length === 0 || isCheckingOut || draftBusy || draftSavePending ||
-              hasInvalidCartPrice || paidMinor === null || invalidOverpayment || !!debtPending || standardCheckoutPending || connectionBlocked ||
+              hasInvalidCartPrice || invalidDelivery || paidMinor === null || invalidOverpayment || !!debtPending || standardCheckoutPending || connectionBlocked ||
               (needsBackendChanges && !BACKEND_SUPPORTS_CREDIT_AND_PRICE_OVERRIDES)}
             onClick={handleCheckout}
             style={{
               ...styles.checkoutBtn,
               opacity: cart.length === 0 || isCheckingOut ||
-                hasInvalidCartPrice || paidMinor === null || invalidOverpayment || !!debtPending || standardCheckoutPending || connectionBlocked ||
+                hasInvalidCartPrice || invalidDelivery || paidMinor === null || invalidOverpayment || !!debtPending || standardCheckoutPending || connectionBlocked ||
                 (needsBackendChanges && !BACKEND_SUPPORTS_CREDIT_AND_PRICE_OVERRIDES) ? 0.6 : 1,
             }}
           >

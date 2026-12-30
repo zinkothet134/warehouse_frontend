@@ -1,5 +1,6 @@
 // UI translations only. IDs, SKU, product names and backend enum values remain unchanged.
 export const my = {
+  "Includes delivery fee": "ပို့ဆောင်ခ ပါဝင်",
   // Page-level load errors and supplier retry guidance.
   "Unable to load suppliers.": "ပစ္စည်းပေးသွင်းသူစာရင်း ရယူ၍မရပါ။",
   "Retry loading": "စာရင်းပြန်ယူရန်",

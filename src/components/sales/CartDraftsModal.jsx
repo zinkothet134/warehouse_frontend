@@ -147,6 +147,7 @@ export default function CartDraftsModal({ onClose, onResume }) {
                 <strong>{customerName(d)} · {t(d.snapshot.order_type)}</strong>
                 <p>{new Date(d.updated_at).toLocaleString()} · {quantity(d)} {tr('items', 'ရံ')}</p>
                 <div style={{ fontSize: 13 }}>{summary(d)}</div>
+                {Number(d.snapshot.delivery_fee)>0 && <p>{tr("Delivery fee", "ပို့ဆောင်ခ")}: {Number(d.snapshot.delivery_fee).toLocaleString("en-US",{maximumFractionDigits:2})} MMK</p>}
                 <div style={buttonRow}>
                   <button type="button" disabled={busy} onClick={() => onResume(d)} style={button}>{tr('Resume cart', 'မူကြမ်း ပြန်ဖွင့်ရန်')}</button>
                   <button type="button" disabled={busy} onClick={event => requestRemove(d, event)} style={{ ...button, color: '#b91c1c', borderColor: '#fecaca' }}>{tr('Delete draft', 'မူကြမ်းဖျက်ရန်')}</button>

@@ -3,6 +3,7 @@ import {Link} from "react-router-dom";
 import {useLanguage} from "../i18n/LanguageContext";
 import api from "../libs/api";
 import "./OnlineOrders.css";
+import {deliveryFeeCents, MAX_ORDER_CENTS} from "../libs/deliveryFee.js";
 
 const money = n => Number(n).toLocaleString("en-US",{maximumFractionDigits:2})+" MMK";
 export default function OnlineOrders(){
@@ -18,6 +19,11 @@ export default function OnlineOrders(){
   const [notice,setNotice]=useState(null);
   const [busy,setBusy]=useState(null);
   const lock=useRef(false);
+  const [fees,setFees]=useState({});
+  const feeFor=row=>fees[row.number]||{enabled:false,amount:""};
+  const updateFee=(row,next)=>setFees(old=>({...old,[row.number]:next}));
+  const amountFor=row=>deliveryFeeCents(feeFor(row).enabled,feeFor(row).amount,true);
+  const validFee=row=>amountFor(row)!==null && Math.round(Number(row.total)*100)+amountFor(row)<=MAX_ORDER_CENTS;
   useEffect(()=>{
     let live=true;
     setLoading(true);setData(null);
@@ -33,13 +39,14 @@ export default function OnlineOrders(){
     return()=>{live=false;};
   },[filter,page,reload]);
   async function review(row,action){
-    if(lock.current)return;
+    if(lock.current || (action==="approve"&&!validFee(row)))return;
     if(!window.confirm(action==="approve"?
-      tr("Have you verified the customer, delivery address, quantities and pricing? This confirms an UNPAID POS sale, reduces stock, and creates customer debt. Do not approve if payment has already been recorded separately.","ဖောက်သည်၊ ပို့ဆောင်မည့်လိပ်စာ၊ အရေအတွက်နှင့် ဈေးနှုန်း စစ်ဆေးပြီးပါသလား။ အတည်ပြုလျှင် ကုန်လက်ကျန်လျော့မည်၊ ငွေမချေရသေးသော အရောင်းစာရင်းနှင့် ရရန်ငွေ ဖြစ်လာမည်။ သီးခြားငွေစာရင်း သွင်းပြီးသားဆိုလျှင် မလုပ်ပါနှင့်။"):
+      (tr("Final payable: ","စုစုပေါင်း ပေးရန်: ")+money((Math.round(Number(row.total)*100)+amountFor(row))/100)+"\n\n"+tr("Have you verified the customer, delivery address, quantities, pricing and agreed delivery fee? This confirms an UNPAID POS sale, reduces stock, and creates customer debt. Do not approve if payment has already been recorded separately.","ဖောက်သည်၊ ပို့ဆောင်မည့်လိပ်စာ၊ ရံရေ၊ ဈေးနှုန်းနှင့် သဘောတူထားသော ပို့ဆောင်ခ စစ်ဆေးပြီးပါသလား။ အတည်ပြုလျှင် ကုန်လက်ကျန်လျော့မည်၊ ငွေမချေရသေးသော အရောင်းစာရင်းနှင့် ရရန်ငွေ ဖြစ်လာမည်။ သီးခြားငွေစာရင်း သွင်းပြီးသားဆိုလျှင် မလုပ်ပါနှင့်။")):
       tr("Reject this request? Stock and sales will not change.","ဤအော်ဒါကို ပယ်ဖျက်မည်လား။ ကုန်လက်ကျန်နှင့် အရောင်းစာရင်း မပြောင်းပါ။")))return;
     lock.current=true;setBusy(row.number);setError("");setNotice(null);
     try{
-      const {data:result}=await api.post(`shop/staff/orders/${row.number}/review/`,{action});
+      const {data:result}=await api.post(`shop/staff/orders/${row.number}/review/`,{action,...(action==="approve"?{delivery_fee:(amountFor(row)/100).toFixed(2)}:{})});
+      setFees(old=>{const next={...old};delete next[row.number];return next;});
       setNotice(result);setPage(1);setReload(n=>n+1);
     }catch(err){
       setError(err.response?.status===409?"changed":err.response?.status===400?"invalid":err.response?.status===403?"permission":"unknown");
@@ -62,8 +69,17 @@ export default function OnlineOrders(){
     {loading?<p>{tr("Loading…","ရယူနေပါသည်…")}</p>:data?.results.length===0?<div className="oo-empty">{tr("No orders in this status.","ဤအခြေအနေဖြင့် အော်ဒါမရှိပါ။")}</div>:data?.results.map(row=><article className="oo-card" key={row.number}>
       <div className="oo-card-head"><strong>#{row.number} · {row.price_type==="wholesale"?tr("Wholesale","လက်ကား"):tr("Retail","လက်လီ")}</strong><span className={"oo-status "+row.status.toLowerCase()}>{labels[row.status]}</span><small>{new Date(row.created_at).toLocaleString()}</small></div>
       <div className="oo-contact"><div><b>{row.customer_name}</b><p>{row.customer_phone}</p><p>{row.customer_address}</p>{row.wholesale_customer&&<p>{tr("Approved account","လက်ကားဖောက်သည်စာရင်း")}: <b>{row.wholesale_customer}</b></p>}</div></div>
-      <div className="oo-scroll"><table><thead><tr><th>{tr("Product / SKU","ပစ္စည်း / SKU")}</th><th>{tr("Qty","ရေတွက်")}</th><th>{tr("Unit price","တစ်ရံဈေး")}</th><th>{tr("Total","စုစုပေါင်း")}</th></tr></thead><tbody>{row.lines.map(line=><tr key={line.variant}><td><strong>{line.product_name}</strong><small>{line.sku}</small></td><td>{line.quantity}</td><td>{money(line.unit_price)}</td><td>{money(line.quantity*Number(line.unit_price))}</td></tr>)}</tbody></table></div>
-      <div className="oo-footer"><strong>{tr("Total","စုစုပေါင်း")}: {money(row.total)}</strong>{row.status==="PENDING"?<div className="oo-actions"><button className="oo-reject" disabled={!!busy} onClick={()=>review(row,"reject")}>{tr("Reject","ပယ်ဖျက်ရန်")}</button><button className="oo-approve" disabled={!!busy} onClick={()=>review(row,"approve")}>{busy===row.number?tr("Processing…","ဆောင်ရွက်နေသည်…"):tr("Approve as unpaid sale","အတည်ပြု၍ အရောင်းစာရင်းသွင်းရန်")}</button></div>:<span>{row.sale_id&&<Link to="/orders">POS #{row.sale_id}</Link>} · {row.reviewed_by}</span>}</div>
+      <div className="oo-scroll"><table><thead><tr><th>{tr("Product / SKU","ပစ္စည်း / SKU")}</th><th>{tr("Qty","ရံရေ")}</th><th>{tr("Unit price","တစ်ရံဈေး")}</th><th>{tr("Total","စုစုပေါင်း")}</th></tr></thead><tbody>{row.lines.map(line=><tr key={line.variant}><td><strong>{line.product_name}</strong><small>{line.sku}</small></td><td>{line.quantity}</td><td>{money(line.unit_price)}</td><td>{money(line.quantity*Number(line.unit_price))}</td></tr>)}</tbody></table></div>
+      <section className="oo-delivery">
+        <div>{tr("Merchandise subtotal","ပစ္စည်းတန်ဖိုး")}: <strong>{money(row.total)}</strong></div>
+        {row.status==="PENDING" ? <>
+          {row.delivery_fee_requested===true && <p>{tr("Customer requested delivery fee confirmation.","ဖောက်သည်က ပို့ဆောင်ခ အတည်ပြုရန် တောင်းထားပါသည်။")}</p>}
+          <label><input type="checkbox" checked={feeFor(row).enabled} disabled={!!busy} onChange={e=>updateFee(row,{enabled:e.target.checked,amount:""})}/>{tr("Add delivery fee","ပို့ဆောင်ခ ထည့်ရန်")}</label>
+          {feeFor(row).enabled && <label>{tr("Delivery fee (MMK)","ပို့ဆောင်ခ (ကျပ်)")} <input type="text" inputMode="decimal" value={feeFor(row).amount} disabled={!!busy} onChange={e=>updateFee(row,{enabled:true,amount:e.target.value})} aria-invalid={!validFee(row)}/></label>}
+          {!validFee(row)&&<p role="alert" className="oo-error">{tr("Enter a valid delivery fee within the allowed order total.","သတ်မှတ်ငွေပမာဏအတွင်း မှန်ကန်သော ပို့ဆောင်ခထည့်ပါ။")}</p>}
+        </>:row.status==="APPROVED" && row.delivery_fee!=null && <div>{tr("Delivery fee","ပို့ဆောင်ခ")}: {money(row.delivery_fee)}</div>}
+      </section>
+      <div className="oo-footer"><strong>{row.status==="REJECTED"?tr("Merchandise subtotal","ပစ္စည်းတန်ဖိုး"):tr("Total payable","စုစုပေါင်း ပေးရန်")}: {money((Math.round(Number(row.total)*100)+(row.status==="PENDING"?(amountFor(row)??0):Math.round(Number(row.delivery_fee||0)*100)))/100)}</strong>{row.status==="PENDING"?<div className="oo-actions"><button className="oo-reject" disabled={!!busy} onClick={()=>review(row,"reject")}>{tr("Reject","ပယ်ဖျက်ရန်")}</button><button className="oo-approve" disabled={!!busy||!validFee(row)} onClick={()=>review(row,"approve")}>{busy===row.number?tr("Processing…","ဆောင်ရွက်နေသည်…"):tr("Approve as unpaid sale","အတည်ပြု၍ အရောင်းစာရင်းသွင်းရန်")}</button></div>:<span>{row.sale_id&&<Link to="/orders">POS #{row.sale_id}</Link>} · {row.reviewed_by}</span>}</div>
     </article>)}
     <nav className="oo-pages"><button disabled={!data?.previous||!!busy} onClick={()=>setPage(p=>p-1)}>← {tr("Previous","ယခင်")}</button><span>{tr("Page","စာမျက်နှာ")} {page}</span><button disabled={!data?.next||!!busy} onClick={()=>setPage(p=>p+1)}>{tr("Next","နောက်တစ်ခု")} →</button></nav>
   </main>;

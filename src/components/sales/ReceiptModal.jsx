@@ -321,7 +321,7 @@ export default function ReceiptModal({ order, onClose }) {
             <thead><tr>
             <th style={{ ...styles.th, width: "8%", textAlign: "center", padding: "3px 1px", verticalAlign: "top", overflowWrap: "anywhere", fontSize: is58mm ? "9px" : "11px", borderBottom: "1px solid #777", boxSizing: "border-box" }}>{label("No.", "စဉ်")}</th>
             <th style={{ ...styles.th, width: "31%", textAlign: "left", padding: "3px 1px", verticalAlign: "top", overflowWrap: "anywhere", fontSize: is58mm ? "9px" : "11px", borderBottom: "1px solid #777", boxSizing: "border-box" }}>{label("Item", "ပစ္စည်း")}</th>
-            <th style={{ ...styles.th, width: "10%", textAlign: "center", padding: "3px 1px", verticalAlign: "top", overflowWrap: "anywhere", fontSize: is58mm ? "9px" : "11px", borderBottom: "1px solid #777", boxSizing: "border-box" }}>{label("Qty", "ခုရေ")}</th>
+            <th style={{ ...styles.th, width: "10%", textAlign: "center", padding: "3px 1px", verticalAlign: "top", overflowWrap: "anywhere", fontSize: is58mm ? "9px" : "11px", borderBottom: "1px solid #777", boxSizing: "border-box" }}>{label("Qty", "ရံရေ")}</th>
             <th style={{ ...styles.th, width: "22%", textAlign: "right", padding: "3px 1px", verticalAlign: "top", overflowWrap: "anywhere", fontSize: is58mm ? "9px" : "11px", borderBottom: "1px solid #777", boxSizing: "border-box" }}>{label("Rate", "နှုန်း")}</th>
             <th style={{ ...styles.th, width: "29%", textAlign: "right", padding: "3px 1px", verticalAlign: "top", overflowWrap: "anywhere", fontSize: is58mm ? "9px" : "11px", borderBottom: "1px solid #777", boxSizing: "border-box" }}>{label("Total", "စုစုပေါင်း")}</th>
             </tr></thead>
@@ -380,6 +380,10 @@ export default function ReceiptModal({ order, onClose }) {
 
           {/* Totals */}
           <div style={styles.totalsArea}>
+            {Number(order.delivery_fee)>0 && <>
+              <div style={styles.totalRow}><span>{label("Merchandise subtotal","ပစ္စည်းတန်ဖိုး")}</span><span>{formatMoney((Math.round(Number(order.total_amount)*100)-Math.round(Number(order.delivery_fee)*100))/100)}</span></div>
+              <div style={styles.totalRow}><span>{label("Delivery fee","ပို့ဆောင်ခ")}</span><span>{formatMoney(order.delivery_fee)}</span></div>
+            </>}
             <div style={{ ...styles.totalRow, fontSize: is58mm ? "11px" : "13px" }}>
               <span><T text={"Total Amount"} /></span>
               <span style={{ ...styles.grandTotal, fontSize: is58mm ? "13px" : "17px" }}>
